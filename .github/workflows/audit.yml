@@ -43,8 +43,10 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Archive and mod tests failed' }
           cargo test --locked --lib update::tests::should_take_only_a_fresh_manifest_signed_by_our_key -- --exact
           if ($LASTEXITCODE -ne 0) { throw 'Signed manifest test failed' }
-          cargo test --locked --lib component_runtime::tests:: -- --test-threads=1
-          if ($LASTEXITCODE -ne 0) { throw 'Runtime integrity tests failed' }
+          $runtime = cargo test --locked --lib update::runtime::tests:: -- --test-threads=1 2>&1
+          $code = $LASTEXITCODE
+          $runtime | Out-Host
+          if ($code -ne 0 -or !($runtime -match '[1-9][0-9]* passed')) { throw 'Runtime integrity tests failed' }
   classic-palette:
     if: contains(github.event.head_commit.message, '[audit-windows]')
     runs-on: windows-latest
