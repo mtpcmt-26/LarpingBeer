@@ -88,7 +88,19 @@ mod tests {
         }
         assert_eq!(Rgba::unpack(0x04030201).pack(), 0x04030201);
         assert_eq!((vd::GLASS_TINT_ALPHA * 255.0).round() as u8, vd::GLASS_TINT_SHEET.a);
-        assert_eq!(SPRINGS.len(), 7);
+        let table: Vec<(f64, f64)> = SPRINGS.iter().map(|s| (s.k, s.zeta)).collect();
+        assert_eq!(table, vec![
+            (1400.0, 1.0), (900.0, 0.82), (1000.0, 0.70),
+            (380.0, 0.90), (520.0, 0.72), (260.0, 1.0), (170.0, 1.0),
+        ]);
+        assert!((vd::GLASS_WORST_CASE.relative_luminance() - 0.0215).abs() < 0.0005);
+        assert_eq!(vd::SURFACE_VOID, Rgba::hex(0x111210));
+        assert_eq!(vd::SURFACE_BASE, Rgba::hex(0x191B18));
+        assert_eq!(vd::SURFACE_RAISED, Rgba::hex(0x20211C));
+        assert_eq!(vd::SURFACE_OVERLAY, Rgba::hex(0x292C25));
+        assert_eq!(vd::SURFACE_HOVER, Rgba::hex(0x393426));
+        assert_eq!(vd::ACCENT_CYAN, Rgba::hex(0xFFBA52));
+        assert_eq!(vd::ACCENT_MAGENTA, Rgba::hex(0xE3982C));
     }
 }
 '''
@@ -134,6 +146,16 @@ mod tests {
         }
         assert!(contrast(INK, SILVER_BOT) >= 4.5);
         assert!(contrast(RIM, LIFT) >= 3.0);
+        assert_eq!([GROUND, GROUND_TOP, EDGE, LIFT], [[0x20, 0x21, 0x1C], [0x29, 0x2C, 0x25], [0x19, 0x1B, 0x18], [0x39, 0x34, 0x26]]);
+        assert_eq!([LINE, TRACK, RIM], [[0x34, 0x35, 0x2E], [0x4A, 0x44, 0x38], [0xA1, 0x8D, 0x68]]);
+        assert_eq!([ACCENT, ACCENT_DEEP, BORDER], [[0xFF, 0xBA, 0x52], [0xE3, 0x98, 0x2C], [0xFF, 0xBA, 0x52]]);
+        assert_eq!([WHITE, TEXT, DIM, INK], [[0xF4, 0xF1, 0xE8], [0xD2, 0xCB, 0xBD], [0xAA, 0xA3, 0x97], [0x11, 0x12, 0x10]]);
+        assert_eq!((MARK, KNOB), (WHITE, WHITE));
+        for ground in [GROUND, GROUND_TOP, EDGE, LIFT, TRACK] { assert!(is_ground(ground)); }
+        for color in [SHEET, LINE, RIM, BORDER, ACCENT, ACCENT_DEEP, WHITE, TEXT, DIM, INK, SILVER_BOT, WARN, ERROR, SCRIM] { assert!(!is_ground(color)); }
+        assert!(contrast(TEXT, TRACK) >= 4.5);
+        for field in [ACCENT, ACCENT_DEEP, SILVER_TOP, SILVER_BOT, WHITE] { assert!(contrast(INK, field) >= 7.0); }
+        for ground in [GROUND, GROUND_TOP, EDGE] { assert!((1.1..3.0).contains(&contrast(LINE, ground))); }
     }
 }
 '''
@@ -284,6 +306,23 @@ mod tests {
         }
         assert_eq!(along(SILVER, 0.0), SILVER[0]);
         assert_eq!(along(SILVER, 1.0), SILVER[2]);
+    }
+
+    #[test]
+    fn rasterized_coverage_matches_the_three_bar_geometry() {
+        for outline in OUTLINES {
+            let mut sum = 0.0;
+            for line in 0..HIGH.ceil() as usize {
+                let mut row = [0.0f32; MOST];
+                for k in 0..LINES {
+                    let y = line as f32 + (k as f32 + 0.5) / LINES as f32;
+                    spans(outline, y, |a, b| cover(&mut row, a, b, 1.0 / LINES as f32));
+                }
+                assert!(row.iter().all(|&coverage| coverage <= 1.001));
+                sum += row.iter().sum::<f32>();
+            }
+            assert!((sum - 132.0).abs() < 1.32, "bar area was {sum}");
+        }
     }
 }
 '''
