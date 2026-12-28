@@ -22,7 +22,7 @@ source-level VODKA feature comparison is therefore unavailable.
 | Upscaling | Engine options configure supported upscalers and quality levels | Compatible GPU and runtime | Inherited; hardware dependent |
 | Frame generation | Engine settings select supported frame-generation modes | Compatible GPU and runtime | Inherited; disabled for fresh RTX defaults |
 | Ray tracing | Shared options and presets control supported rendering modes | Compatible GPU and driver | Inherited; off for fresh RTX defaults |
-| Performance defaults | `game_defaults.rs` and `carry.rs` preserve existing choices and set fresh RTX defaults | NVIDIA detection | Redesigned; unit tested, FPS unmeasured |
+| Performance defaults | `game_defaults.rs` and `carry.rs` preserve existing choices and set fresh RTX defaults, selecting a supported resolution that fits the detected desktop mode | NVIDIA and primary-display detection | Redesigned; resolution selection unit tested, FPS unmeasured |
 | Performance profiles | `settings.rs`, `presets.rs` and tuning controls stage and apply settings | Selected engine | Inherited; effect depends on hardware |
 | Frame timings | `frametimes.rs` reads recorded timing data for analysis | Engine timing output | Inherited; no live benchmark performed |
 | Benchmark | `bench.rs` manages benchmark workflow and results | Running compatible game | Inherited; end-to-end unverified |
