@@ -52,10 +52,10 @@ def shared_theme(text):
     colors = {
         "SURFACE_VOID": "111210", "SURFACE_BASE": "191B18",
         "SURFACE_RAISED": "20211C", "SURFACE_OVERLAY": "292C25",
-        "SURFACE_HOVER": "393426", "TEXT_PRIMARY": "F4F1E8",
+        "SURFACE_HOVER": "393426", "TEXT_PRIMARY": "F8FAF5",
         "TEXT_SECONDARY": "D2CBBD", "TEXT_TERTIARY": "AAA397",
         "TEXT_DISABLED": "929084", "BORDER_HAIRLINE": "34352E",
-        "BORDER_STRONG": "4A4438", "BORDER_CONTROL": "A18D68",
+        "BORDER_STRONG": "585246", "BORDER_CONTROL": "A18D68",
         "BORDER_CONTROL_GLASS": "B2A181", "ACCENT_MAGENTA": "E3982C",
         "ACCENT_CYAN": "FFBA52", "GLASS_WORST_CASE": "2C281F",
         "STATUS_EXPERIMENTAL": "DCD0B9",
@@ -231,7 +231,7 @@ def game_metadata(out):
 def ingame_brand(text):
     # Preserve the renderer API while replacing the upstream mark with the
     # three-bar LarpingBeer symbol shared by the launcher.
-    constants = '''pub const INK: Rgba = Rgba::hex(0xFFBA52);
+    constants = '''pub const INK: Rgba = Rgba::hex(0xFFF8EB);
 pub const SILVER: [Rgba; 3] = [Rgba::hex(0xFFCA76), INK, Rgba::hex(0xE3982C)];
 pub const WIDE: f32 = 32.0;
 pub const HIGH: f32 = 32.0;

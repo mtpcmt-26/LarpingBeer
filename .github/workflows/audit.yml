@@ -81,3 +81,9 @@ jobs:
         run: |
           cargo test --locked -p suspect-gpu --lib overlay::suspect::scene::tests::the_signature_is_the_marks_colour_inside_its_own_area_and_nothing_else_changes -- --exact
           if ($LASTEXITCODE -ne 0) { throw 'Signature rendering test failed' }
+      - name: Test in-game contrast and mark
+        working-directory: vendor/suspect/engine
+        shell: pwsh
+        run: |
+          cargo test --locked -p suspect-ingame-ui --lib
+          if ($LASTEXITCODE -ne 0) { throw 'In-game UI tests failed' }
