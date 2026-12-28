@@ -86,3 +86,8 @@ The [latest Windows build](https://github.com/mtpcmt-26/LarpingBeer/actions/runs
 includes the Classic display label and completed successfully. The
 [corresponding WebView smoke test](https://github.com/mtpcmt-26/LarpingBeer/actions/runs/52398756508)
 verified visible pages and Classic branding while retaining Native attribution.
+
+The [final regression run](https://github.com/mtpcmt-26/LarpingBeer/actions/runs/52402001751)
+passed after updating the preview assertions for the Classic display label.
+The final source changes after the Windows package build were limited to those
+preview test expectations and documentation.
