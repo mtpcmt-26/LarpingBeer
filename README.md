@@ -64,8 +64,11 @@ generation and ray tracing off, FPS mode on and 80% draw distance. VSync is
 off and the frame cap is unlimited. Existing settings are preserved. VSync
 off can cause tearing. Actual frame rate depends on hardware and scene complexity.
 
-Game launch, in-game appearance and 120 FPS have not been verified. No
-end-to-end game performance advantage over VODKA or Suspect has been measured.
+The Windows development package includes a Zen 5-specialized engine binary
+alongside the universal build; the runtime launcher selects it only after
+checking CPU feature support. Its real-game performance uplift remains
+unmeasured. Game launch, in-game appearance and 120 FPS have not been verified.
+No end-to-end game performance advantage over VODKA or Suspect has been measured.
 The [CPU benchmark](docs/PERFORMANCE.md) measures a narrower timestamp conversion improvement.
 
 ## Verification
