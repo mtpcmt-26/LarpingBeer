@@ -9,7 +9,8 @@ toolchain and runs identical workloads sequentially.
 
 The workloads cover frame recorder publication and snapshots, timestamp
 conversion at two frequencies, per-present frame finalization at a simulated
-60 Hz cadence, settings parsing and pipeline resolution. Each
+60 Hz cadence, the disabled-recorder frame path, settings parsing and pipeline
+resolution. Each
 reports median and p95 time per operation over 21 batches. CLI startup uses
 `--help` after two warmups and records 12 process launches, elapsed time, CPU
 time and peak working set when Windows exposes those counters. The output
@@ -71,10 +72,12 @@ to a code change. The next candidate uses a 10 MHz timestamp fast path.
 The Classic overlay now keeps CPU, frame-gap and pre-submit durations in raw
 QPC ticks on the per-present path. It converts those values to microseconds
 only when telemetry is read. Hitch thresholds are precomputed in ticks and
-preserve the previous strict microsecond boundaries. Regression tests cover
+preserve the previous strict microsecond boundaries. When the flight recorder
+is off, detailed submit/Bink/texture counters and frame snapshots are skipped;
+the always-on CPU and hitch counters remain active. Regression tests cover
 multiple QPC frequencies, exact threshold edges and maximum-duration
-conversion. The hosted benchmark now includes the per-present finalization
-path; its results are required before claiming a speedup.
+conversion. Hosted benchmarks cover both per-present finalization and the
+disabled-recorder frame path; results are required before claiming a speedup.
 
 ## Candidate validation
 
