@@ -29,4 +29,20 @@ The local VODKA package was inspected read-only. It contained executables, DLLs,
 
 ## Verification limits
 
-These checks do not establish gameplay compatibility, in-game appearance, performance or a complete security audit. No game installation was accessed or modified. The local VODKA package has no available source for a source-level comparison, and its binaries were not executed. The upstream Native engine was not rebuilt or recolored. The launcher can modify files when its game configuration or mod features are used. Review prompts and back up important data before using those features.
+These checks do not establish gameplay compatibility, in-game appearance, performance or a complete security audit. The game installation was inspected read-only and was never executed or modified. The local VODKA package has no available source for a source-level comparison, and its binaries were not executed. The upstream Native engine was not rebuilt or recolored. The launcher can modify files when its game configuration or mod features are used. Review prompts and back up important data before using those features.
+
+## Read-only game metadata review
+
+The inspected manifest reported version 1.0.2.1 and named `game_scarlett_master.exe` with the Scarlett target. The executable had an x64 PE header. The files in the launcher's existing required-file list were present, and the graphics metadata file matched the expected byte count.
+
+A bounded review of the executable's standard import names found several Xbox-specific libraries absent from the game root and Windows system directory. Runtime resolution may involve other locations or the engine. This inspection cannot establish that the game will run. No game executable or installed third-party engine was launched. The full game asset set was not hashed or validated.
+
+LarpingBeer now checks the manifest version and x64 executable header read-only. A mismatch produces a warning. Header and version matches do not prove compatibility.
+
+## First-run performance defaults
+
+Fresh RTX installations receive 1440p output, DLSS Balanced, an uncapped frame rate, frame generation and ray tracing off, FPS mode on, and 80% draw distance. Existing and imported settings are preserved. The engine's rendering code is unchanged by these defaults.
+
+[Windows regression tests](https://github.com/mtpcmt-26/LarpingBeer/actions/runs/52357111975) passed the first-run settings, metadata, permission and carry-over tests. The [updated launcher build](https://github.com/mtpcmt-26/LarpingBeer/actions/runs/52357111895) and [WebView smoke test](https://github.com/mtpcmt-26/LarpingBeer/actions/runs/52358604071) passed.
+
+The 120 FPS goal and performance relative to VODKA or Suspect remain unmeasured. Equivalent in-game benchmark runs are required to establish either result.

@@ -20,7 +20,7 @@ Windows x64 &nbsp; · &nbsp; Amber launcher &nbsp; · &nbsp; Classic engine cust
 </p>
 
 <p align="center"><strong>
-  <a href="https://github.com/mtpcmt-26/LarpingBeer/actions/runs/52343479923">Windows launcher artifact</a> &nbsp; · &nbsp;
+  <a href="https://github.com/mtpcmt-26/LarpingBeer/actions/runs/52357111895">Windows launcher artifact</a> &nbsp; · &nbsp;
   <a href="https://github.com/mtpcmt-26/LarpingBeer/actions/runs/52338426884">Classic engine artifact</a>
 </strong><br>
 <a href="docs/AUDIT.md">Audit and test results</a> &nbsp; · &nbsp; <a href="NOTICE.md">Attribution</a></p>
@@ -29,7 +29,7 @@ LarpingBeer customizes the [Suspect](https://github.com/DKSus17/Suspect) Windows
 
 ## Get started
 
-1. Open the [launcher build](https://github.com/mtpcmt-26/LarpingBeer/actions/runs/52343479923) and download `larpingbeer-windows` from **Artifacts**. GitHub may require sign-in.
+1. Open the [launcher build](https://github.com/mtpcmt-26/LarpingBeer/actions/runs/52357111895) and download `larpingbeer-windows` from **Artifacts**. GitHub may require sign-in.
 2. For the customized Classic engine, download `larpingbeer-windows` from the [Windows launcher and engine build](https://github.com/mtpcmt-26/LarpingBeer/actions/runs/52338426884). That artifact contains the launcher and `suspect-classic.exe`.
 3. Extract the artifacts in a disposable location. The executables are development builds and are unsigned.
 4. Open `LarpingBeer-Launcher.exe`. Select your own game folder in **Settings** and review the options in **Versions** before installing or importing anything.
@@ -52,6 +52,12 @@ Artifacts can expire. To build fresh copies, use **Actions → Check and build �
 
 The upstream Native engine is available through upstream mechanisms where supported. It is not rebuilt or recolored by this project.
 
+### First-run performance defaults
+
+Fresh Classic installations on an RTX card start with 2560 × 1440 output, DLSS Balanced, frame generation off, ray tracing off, FPS mode on and 80% draw distance. VSync is off and the frame cap is unlimited, allowing more than 120 rendered FPS when hardware permits. VSync off can cause tearing. No profile selection is required.
+
+Existing settings and imported configurations are preserved. Other GPUs retain upstream defaults. These settings are a starting point for the 120 FPS goal. Actual frame rates and image quality depend on the scene and hardware. Use the benchmark tools to compare equivalent runs before making performance claims.
+
 ## Compatibility
 
 | Component | Status |
@@ -59,7 +65,7 @@ The upstream Native engine is available through upstream mechanisms where suppor
 | **Windows** | Windows x64 launcher compiled and tested in WebView2 on a hosted runner |
 | **Classic** | Upstream NVIDIA-focused engine compiled on Windows. In-game operation remains unverified. |
 | **Native** | Separate upstream product. Hardware requirements and support follow [Suspect](https://github.com/DKSus17/Suspect/blob/main/docs/COMPATIBILITY.md). |
-| **Game** | Upstream targets game version 1.0.2.1. No game installation was used for testing. |
+| **Game** | Upstream targets game version 1.0.2.1. A read-only metadata inspection was performed. No game was launched. |
 
 See the [upstream compatibility guide](https://github.com/DKSus17/Suspect/blob/main/docs/COMPATIBILITY.md) for hardware requirements. No performance improvement is claimed without in-game measurements.
 
@@ -68,9 +74,9 @@ See the [upstream compatibility guide](https://github.com/DKSus17/Suspect/blob/m
 | Check | Result |
 | --- | --- |
 | [Windows launcher and Classic build](https://github.com/mtpcmt-26/LarpingBeer/actions/runs/52338426884) | Passed, including 89 Classic UI tests |
-| [Updated launcher build](https://github.com/mtpcmt-26/LarpingBeer/actions/runs/52343479923) | Passed |
-| [WebView2 navigation smoke test](https://github.com/mtpcmt-26/LarpingBeer/actions/runs/52345758372) | Passed for play, settings, versions and diagnostics |
-| [Permission and palette regression tests](docs/AUDIT.md) | Passed on hosted Windows runners |
+| [Updated launcher build](https://github.com/mtpcmt-26/LarpingBeer/actions/runs/52357111895) | Passed |
+| [WebView2 navigation smoke test](https://github.com/mtpcmt-26/LarpingBeer/actions/runs/52358604071) | Passed for play, settings, versions and diagnostics |
+| [First-run defaults and permission tests](https://github.com/mtpcmt-26/LarpingBeer/actions/runs/52357111975) | Passed on hosted Windows runners |
 
 ### Known limitations
 
