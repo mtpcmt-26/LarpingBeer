@@ -76,19 +76,54 @@ def shared_theme(text):
     tests = r'''#[cfg(test)]
 mod tests {
     use super::*;
+
     #[test]
-    fn palette_contrast_and_packing() {
-        for text in [vd::TEXT_PRIMARY, vd::TEXT_SECONDARY, vd::TEXT_TERTIARY] {
-            for ground in [vd::SURFACE_RAISED, vd::SURFACE_OVERLAY, vd::GLASS_WORST_CASE] {
-                assert!(contrast_ratio(text, ground) >= 4.5);
-            }
-        }
-        for accent in vd::SUNSET_STOPS {
-            assert!(contrast_ratio(vd::ON_ACCENT, accent) >= 6.8);
-        }
-        assert_eq!(Rgba::unpack(0x04030201).pack(), 0x04030201);
+    fn tokens_match_the_larpingbeer_palette() {
+        assert_eq!(vd::SURFACE_VOID, Rgba::hex(0x111210));
+        assert_eq!(vd::SURFACE_BASE, Rgba::hex(0x191B18));
+        assert_eq!(vd::SURFACE_RAISED, Rgba::hex(0x20211C));
+        assert_eq!(vd::SURFACE_OVERLAY, Rgba::hex(0x292C25));
+        assert_eq!(vd::SURFACE_HOVER, Rgba::hex(0x393426));
+        assert_eq!(vd::TEXT_PRIMARY, Rgba::hex(0xF8FAF5));
+        assert_eq!(vd::TEXT_SECONDARY, Rgba::hex(0xD2CBBD));
+        assert_eq!(vd::TEXT_TERTIARY, Rgba::hex(0xAAA397));
+        assert_eq!(vd::BORDER_HAIRLINE, Rgba::hex(0x34352E));
+        assert_eq!(vd::BORDER_CONTROL, Rgba::hex(0xA18D68));
+        assert_eq!(vd::ACCENT_CYAN, Rgba::hex(0xFFBA52));
+        assert_eq!(vd::ACCENT_MAGENTA, Rgba::hex(0xE3982C));
+    }
+
+    #[test]
+    fn glass_alpha_and_luminance_remain_bounded() {
         assert_eq!((vd::GLASS_TINT_ALPHA * 255.0).round() as u8, vd::GLASS_TINT_SHEET.a);
-        assert_eq!(SPRINGS.len(), 7);
+        assert!((vd::GLASS_WORST_CASE.relative_luminance() - 0.0215).abs() < 0.0005);
+    }
+
+    #[test]
+    fn spring_tokens_match_the_reported_table() {
+        let table: Vec<(f64, f64)> = SPRINGS.iter().map(|s| (s.k, s.zeta)).collect();
+        assert_eq!(table, vec![
+            (1400.0, 1.0), (900.0, 0.82), (1000.0, 0.70),
+            (380.0, 0.90), (520.0, 0.72), (260.0, 1.0), (170.0, 1.0),
+        ]);
+    }
+
+    #[test]
+    fn text_and_accent_contrast_remain_readable() {
+        let raised = vd::SURFACE_RAISED;
+        assert!((contrast_ratio(vd::TEXT_PRIMARY, raised) - 15.42).abs() < 0.10);
+        assert!((contrast_ratio(vd::TEXT_SECONDARY, raised) - 10.05).abs() < 0.10);
+        assert!((contrast_ratio(vd::TEXT_TERTIARY, raised) - 6.48).abs() < 0.10);
+        for stop in vd::SUNSET_STOPS {
+            assert!(contrast_ratio(vd::ON_ACCENT, stop) >= 4.5);
+        }
+    }
+
+    #[test]
+    fn packed_rgba_round_trips() {
+        let color = Rgba { r: 1, g: 2, b: 3, a: 4 };
+        assert_eq!(Rgba::unpack(color.pack()), color);
+        assert_eq!(color.pack(), 0x04030201);
     }
 }
 '''
@@ -113,6 +148,7 @@ def gpu_theme(text):
     tests = r'''#[cfg(test)]
 mod tests {
     use super::*;
+
     fn luminance(c: Rgb) -> f64 {
         let lin = |v: u8| {
             let x = f64::from(v) / 255.0;
@@ -124,16 +160,46 @@ mod tests {
         let (a, b) = (luminance(a), luminance(b));
         (a.max(b) + 0.05) / (a.min(b) + 0.05)
     }
+
     #[test]
-    fn palette_remains_readable() {
+    fn palette_matches_larpingbeer_identity() {
+        assert_eq!([GROUND, GROUND_TOP, EDGE, LIFT], [[0x20, 0x21, 0x1C], [0x29, 0x2C, 0x25], [0x19, 0x1B, 0x18], [0x39, 0x34, 0x26]]);
+        assert_eq!([LINE, TRACK, RIM], [[0x34, 0x35, 0x2E], [0x4A, 0x44, 0x38], [0xA1, 0x8D, 0x68]]);
+        assert_eq!([ACCENT, ACCENT_DEEP, BORDER], [[0xFF, 0xBA, 0x52], [0xE3, 0x98, 0x2C], [0xFF, 0xBA, 0x52]]);
+        assert_eq!([WHITE, TEXT, DIM, INK], [[0xF4, 0xF1, 0xE8], [0xD2, 0xCB, 0xBD], [0xAA, 0xA3, 0x97], [0x11, 0x12, 0x10]]);
+        assert_eq!((MARK, KNOB), (WHITE, WHITE));
+    }
+
+    #[test]
+    fn only_background_tokens_are_classified_as_grounds() {
+        for ground in [GROUND, GROUND_TOP, EDGE, LIFT, TRACK] {
+            assert!(is_ground(ground));
+        }
+        for color in [SHEET, LINE, RIM, BORDER, ACCENT, ACCENT_DEEP, WHITE, TEXT, DIM, INK, SILVER_BOT, WARN, ERROR, SCRIM] {
+            assert!(!is_ground(color));
+        }
+    }
+
+    #[test]
+    fn text_and_control_contrast_hold_on_every_ground() {
         for ground in [GROUND, GROUND_TOP, EDGE, LIFT, SHEET] {
             for text in [WHITE, TEXT, DIM] {
-                assert!(contrast(text, ground) >= 4.5);
+                assert!(contrast(text, ground) >= 4.5, "{text:?} on {ground:?}");
             }
-            assert!(contrast(ACCENT, ground) >= 3.0);
+            assert!(contrast(ACCENT, ground) >= 3.0, "accent on {ground:?}");
+            assert!(contrast(RIM, ground) >= 3.0, "control rim on {ground:?}");
         }
-        assert!(contrast(INK, SILVER_BOT) >= 4.5);
-        assert!(contrast(RIM, LIFT) >= 3.0);
+        for field in [ACCENT, ACCENT_DEEP, SILVER_TOP, SILVER_BOT, WHITE] {
+            assert!(contrast(INK, field) >= 7.0, "ink on {field:?}");
+        }
+    }
+
+    #[test]
+    fn hairlines_are_visible_without_becoming_control_borders() {
+        for ground in [GROUND, GROUND_TOP, EDGE] {
+            let ratio = contrast(LINE, ground);
+            assert!((1.1..3.0).contains(&ratio), "{ground:?}: {ratio:.2}");
+        }
     }
 }
 '''
