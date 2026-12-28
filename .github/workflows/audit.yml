@@ -2,11 +2,13 @@ name: Audit regression tests
 on:
   push:
     branches: [main]
+  pull_request:
+    branches: [main]
 permissions:
   contents: read
 jobs:
   launcher-permissions:
-    if: contains(github.event.head_commit.message, '[audit-windows]') || contains(github.event.head_commit.message, '[audit-launcher]')
+    if: github.event_name == 'pull_request' || contains(github.event.head_commit.message, '[audit-windows]') || contains(github.event.head_commit.message, '[audit-launcher]')
     runs-on: windows-latest
     timeout-minutes: 90
     env:
@@ -48,7 +50,7 @@ jobs:
           $runtime | Out-Host
           if ($code -ne 0 -or !($runtime -match '[1-9][0-9]* passed')) { throw 'Runtime integrity tests failed' }
   classic-palette:
-    if: contains(github.event.head_commit.message, '[audit-windows]')
+    if: github.event_name == 'pull_request' || contains(github.event.head_commit.message, '[audit-windows]')
     runs-on: windows-latest
     timeout-minutes: 90
     env:
