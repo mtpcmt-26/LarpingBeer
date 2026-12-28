@@ -102,7 +102,6 @@ fn cpu_us(prev: u64, call: u64, freq: u64) -> u32 {
         0
     }
 }
-let present_id = ACTIVE.present_id.fetch_add(1, Ordering::Relaxed) + 1;
 pub fn on_present_end(now: u64, draws: u64, pso_wait_us: u64, rt_compact_count: u32, fg_state: u32) {
     let freq = qpc_freq();
     let present_id = ACTIVE.present_id.fetch_add(1, Ordering::Relaxed) + 1;
