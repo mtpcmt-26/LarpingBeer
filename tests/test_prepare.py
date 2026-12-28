@@ -186,7 +186,7 @@ pub fn driving_counts() -> [u64; 5] {
             prepare.flight_timing("unexpected")
 
 
-    def test_adaptive_deferred_lists_default_to_auto_but_keep_explicit_opt_out(self):
+    def test_deferred_command_lists_keep_upstream_opt_in_default(self):
         source = '''        match asked.map(|v| v.trim().to_ascii_lowercase()).as_deref() {
             Some("1" | "on" | "true" | "yes") => Self::On,
             Some("auto") => Self::Auto,
@@ -199,38 +199,20 @@ pub fn driving_counts() -> [u64; 5] {
                 assert_eq!(DeferMode::parse(off), DeferMode::Off, "{off:?}");
             }
         }'''
-        result = prepare.adaptive_deferred_lists(source)
-        self.assertIn("None => Self::Auto", result)
-        self.assertIn("assert_eq!(DeferMode::parse(None), DeferMode::Auto);", result)
-        self.assertIn("default auto", result)
-        self.assertIn('Some("0")', result)
+        self.assertEqual(prepare.adaptive_deferred_lists(source), source)
         with self.assertRaises(ValueError):
             prepare.adaptive_deferred_lists("unexpected")
 
-    def test_copy_batch_barriers_and_slab_budget_guard_default_on_with_opt_out(self):
+    def test_copy_barrier_and_slab_budget_experiments_remain_opt_in(self):
         source = '''pub(crate) fn copy_batch_barriers() -> bool {
-    static ON: OnceLock<bool> = OnceLock::new();
-    env_bool_default_off(
-        &ON,
-        "SUSPECT_COPY_BATCH_BARRIERS",
-        "collapsed copy-after batch barriers (Loom C56)",
-    )
+    env_bool_default_off(&ON, "SUSPECT_COPY_BATCH_BARRIERS", "copy barriers")
 }
 pub(crate) fn owned_slab_budget() -> bool {
-    static ON: OnceLock<bool> = OnceLock::new();
-    env_bool_default_off(&ON, OWNED_SLAB_BUDGET, "gate owned slab growth on the card budget")
+    env_bool_default_off(&ON, OWNED_SLAB_BUDGET, "slab budget")
 }
-PerfFlagEntry { name: "SUSPECT_COPY_BATCH_BARRIERS", label: "collapsed copy-after batch barriers", default_on: false, value: copy_batch_barriers() },
-PerfFlagEntry { name: OWNED_SLAB_BUDGET, label: "gate owned slab growth on the card budget", default_on: false, value: owned_slab_budget() },
-            ("SUSPECT_COPY_BATCH_BARRIERS", super::copy_batch_barriers),
-            (super::OWNED_SLAB_BUDGET, super::owned_slab_budget),
-            (super::BATCH_REMAKE, super::batch_remake as fn() -> bool),'''
-        result = prepare.enable_copy_batch_and_budget_guards(source)
-        self.assertIn("env_bool_default_on(", result)
-        self.assertIn("default_on: true", result)
-        self.assertNotIn('("SUSPECT_COPY_BATCH_BARRIERS", super::copy_batch_barriers),', result)
-        self.assertIn('("SUSPECT_COPY_BATCH_BARRIERS", super::copy_batch_barriers as fn() -> bool)', result)
-        self.assertIn('(super::OWNED_SLAB_BUDGET, super::owned_slab_budget)', result)
+PerfFlagEntry { name: "SUSPECT_COPY_BATCH_BARRIERS", default_on: false },
+PerfFlagEntry { name: OWNED_SLAB_BUDGET, default_on: false },'''
+        self.assertEqual(prepare.enable_copy_batch_and_budget_guards(source), source)
         with self.assertRaises(ValueError):
             prepare.enable_copy_batch_and_budget_guards("unexpected")
 
