@@ -1,0 +1,48 @@
+name: Review hosted interface evidence
+on:
+  workflow_dispatch:
+    inputs:
+      smoke_run:
+        description: Successful WebView smoke workflow run ID
+        required: true
+        default: '52374150659'
+  push:
+    branches: [main]
+permissions:
+  actions: read
+  contents: read
+jobs:
+  review:
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[review-ui]')
+    runs-on: windows-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: larpingbeer-interface-smoke
+          path: ${{ runner.temp }}/lb-interface
+          run-id: ${{ inputs.smoke_run || '52374150659' }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Encode hosted screenshots for visual review
+        shell: pwsh
+        run: |
+          Add-Type -AssemblyName System.Drawing
+          foreach ($name in @('play','settings','versions')) {
+            $file = Join-Path $env:RUNNER_TEMP "lb-interface/$name.png"
+            $source = [Drawing.Image]::FromFile($file)
+            $width = [Math]::Min(1000, $source.Width)
+            $height = [int]($source.Height * $width / $source.Width)
+            $bitmap = [Drawing.Bitmap]::new($source, $width, $height)
+            $stream = [IO.MemoryStream]::new()
+            try {
+              $bitmap.Save($stream, [Drawing.Imaging.ImageFormat]::Jpeg)
+              $data = [Convert]::ToBase64String($stream.ToArray())
+              for ($i = 0; $i -lt $data.Length; $i += 4000) {
+                $part = $data.Substring($i, [Math]::Min(4000, $data.Length - $i))
+                Write-Host "LBIMG $name $part"
+              }
+            } finally {
+              $stream.Dispose()
+              $bitmap.Dispose()
+              $source.Dispose()
+            }
+          }

@@ -48,7 +48,7 @@ can change files or system settings when used. Review their prompts.
   aimed at 1440p performance.
 - Hosted builds, regression tests, WebView screenshots and artifact checksums.
 
-See the [feature inventory](docs/FEATURES.md) for implementation status and
+See the [compatibility matrix](docs/COMPATIBILITY.md), [performance evidence](docs/PERFORMANCE.md) and [runtime architecture](docs/RUNTIME.md). See the [feature inventory](docs/FEATURES.md) for implementation status and
 verification limits. The [settings index](docs/SETTINGS.md) lists registered
 graphics and engine options.
 

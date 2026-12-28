@@ -64,3 +64,32 @@ CLI help startup was 14.76 ms versus 17.58 ms. The reported median CPU
 time was 15.62 ms for both. Peak working set was unavailable in that run.
 The difference in startup requires repeat measurement before attributing it
 to a code change. The next candidate uses a 10 MHz timestamp fast path.
+
+## Candidate validation
+
+[Paired run 52379039117](https://github.com/mtpcmt-26/LarpingBeer/actions/runs/52379039117)
+used an Intel Xeon Platinum 8573C on Windows Server 2025 with Rust 1.98.1.
+The candidate adds an exact 10 MHz conversion path and retains the wide
+integer fallback for other frequencies.
+
+[Interleaved validation](https://github.com/mtpcmt-26/LarpingBeer/actions/runs/52382370013)
+compared the reference and candidate in the same process, alternating order
+over 31 batches. The equivalence test covered 60,000 generated cases and
+boundary values.
+
+| Frequency | Reference median ns | Candidate median ns | Reference p95 ns | Candidate p95 ns |
+| --- | ---: | ---: | ---: | ---: |
+| 10 MHz | 2.747 | 0.786 | 2.765 | 0.833 |
+| 3.125 MHz | 2.747 | 2.748 | 2.779 | 2.761 |
+| 24 MHz | 2.748 | 2.747 | 2.793 | 2.762 |
+
+The 10 MHz microbenchmark improved by about 71% in this run. This does not
+measure frame rate. The other tested frequencies were effectively unchanged
+in this measurement.
+
+The paired run reported CLI help medians of 16.19 ms and 15.21 ms and median
+CPU time of 15.62 ms for both. Sampled peak working set was 2,234,368 bytes
+and 2,828,288 bytes respectively. This memory difference needs further
+controlled investigation. Sampling short-lived processes can miss peaks.
+Other workload variations in that run cannot be attributed to the timestamp
+change. The full reports include p95 values.
