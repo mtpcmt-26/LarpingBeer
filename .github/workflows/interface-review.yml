@@ -5,7 +5,6 @@ on:
       smoke_run:
         description: Successful WebView smoke workflow run ID
         required: true
-        default: '52398756508'
   push:
     branches: [main]
 permissions:
@@ -16,11 +15,11 @@ jobs:
     if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[review-ui]')
     runs-on: windows-latest
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: larpingbeer-interface-smoke
           path: ${{ runner.temp }}/lb-interface
-          run-id: ${{ inputs.smoke_run || '52398756508' }}
+          run-id: ${{ inputs.smoke_run }}
           github-token: ${{ secrets.GITHUB_TOKEN }}
       - name: Encode hosted screenshots for visual review
         shell: pwsh
