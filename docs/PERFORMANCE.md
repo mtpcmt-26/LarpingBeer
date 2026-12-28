@@ -67,6 +67,40 @@ time was 15.62 ms for both. Peak working set was unavailable in that run.
 The difference in startup requires repeat measurement before attributing it
 to a code change. The next candidate uses a 10 MHz timestamp fast path.
 
+
+## CPU submission, GPU synchronization and VRAM pressure
+
+The prepared Classic engine now defaults deferred command-list translation to
+auto. It alternates title-thread and translator-thread recording in matched
+frame-time windows, scores average time plus frame unevenness and the worst
+frame, and retains the faster path only when it wins by the configured margin.
+This is specifically intended to avoid assuming that more worker threads are
+always faster: on CPUs where they compete with the game's render workers, the
+controller can choose the title-thread path. Set SUSPECT_DEFER_LISTS=0 to
+disable it, or =1 to force translation workers for diagnostics.
+
+Copy-after/copy-before barrier coalescing is enabled by default. It only
+collapses eligible adjacent copy barriers when the pending global/texture
+barrier sets are empty and no deferred RT barrier is present. The engine keeps
+the existing opt-out: SUSPECT_COPY_BATCH_BARRIERS=0. The more aggressive
+narrowed Enhanced Barrier scopes (SUSPECT_DEEP_BARRIERS) remain disabled
+because they require broader hardware/game validation.
+
+Owned-slab growth now consults the card-memory budget before allocating another
+reusable slab. This is a guard against pool growth consuming the remaining
+budget; existing allocations can still be reused and normal allocation remains
+the fallback. Set SUSPECT_OWNED_SLAB_BUDGET=0 to restore the previous
+unrestricted slab-growth behavior. The existing age-tiered VRAM trimmer remains
+enabled and does no candidate scanning below its pressure target. Asynchronous
+MakeResident (SUSPECT_ASYNC_RESIDENT) remains opt-in: its queue/fence behavior
+needs real-driver A/B testing before making it a default.
+
+These are targeted scheduling, barrier-count and memory-pressure changes, not
+a measured FPS claim. Validate on the target game with repeated identical
+scenes, GPU/CPU frame times, average FPS and 1% lows. In particular, compare
+the sync change on/off and check for device-removal, visual or streaming
+regressions before treating it as a release default.
+
 ## CPU-specialized builds
 
 The Windows development package now contains the universal x86-64-v3 engine
