@@ -1,0 +1,70 @@
+name: Check and build
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      build_classic:
+        description: Also build the Windows Classic engine
+        required: false
+        type: boolean
+        default: false
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          submodules: true
+      - name: Test preparation
+        run: |
+          python3 -B -m unittest discover -s tests -v
+          python3 -B tools/prepare.py --check
+          python3 -B tools/prepare.py
+          node --check vendor/suspect/launcher/ui/lb-navigation.js
+          node --check vendor/suspect/launcher/ui/lb-stage.js
+          node --check vendor/suspect/launcher/ui/app.js
+  windows:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: windows-latest
+    timeout-minutes: 180
+    env:
+      RUSTUP_TOOLCHAIN: 1.98.1
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          submodules: true
+      - name: Install pinned Rust
+        run: rustup toolchain install 1.98.1 --profile minimal
+      - name: Prepare source
+        run: python -B tools/prepare.py
+      - name: Build launcher
+        shell: pwsh
+        run: |
+          & ./vendor/suspect/scripts/build-launcher.ps1
+          if ($LASTEXITCODE -ne 0) { throw 'Launcher build failed' }
+          New-Item -ItemType Directory -Force release | Out-Null
+          Copy-Item ./vendor/suspect/dist/launcher/v3.0.1/Suspect-Launcher.exe ./release/LarpingBeer-Launcher.exe
+          Get-FileHash ./release/LarpingBeer-Launcher.exe -Algorithm SHA256 | Format-List
+      - name: Test Classic UI and build engine
+        if: inputs.build_classic
+        shell: pwsh
+        run: |
+          Push-Location ./vendor/suspect/engine
+          try {
+            cargo test --locked -p suspect-ui --lib
+            if ($LASTEXITCODE -ne 0) { throw 'UI tests failed' }
+          } finally { Pop-Location }
+          & ./vendor/suspect/scripts/build-engine.ps1 -CargoProfile release -Jobs 2 -AllowDirty
+          if ($LASTEXITCODE -ne 0) { throw 'Engine build failed' }
+          $latest = Get-ChildItem ./vendor/suspect/build/engine -Directory | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+          Copy-Item (Join-Path $latest.FullName 'suspect-classic.exe') ./release/suspect-classic.exe
+          Copy-Item (Join-Path $latest.FullName 'build-info.json') ./release/classic-build-info.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: larpingbeer-windows
+          path: release/
+          if-no-files-found: error

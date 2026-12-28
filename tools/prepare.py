@@ -1,0 +1,243 @@
+# SPDX-License-Identifier: MIT
+"""Prepare a pinned Suspect checkout for LarpingBeer builds.
+
+Only the named files in vendor/suspect are changed. Read originals from Git
+so repeated runs are deterministic. Use a clean, disposable checkout.
+"""
+import argparse
+import json
+import re
+import subprocess
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+UP = ROOT / "vendor" / "suspect"
+PIN = "eb76851d91bfe86e76d40ff6b5d48f49f12894e4"
+OVERLAY = ROOT / "overlay"
+
+
+def once(text, old, new):
+    if text.count(old) != 1:
+        raise ValueError("Expected exactly one occurrence of " + repr(old))
+    return text.replace(old, new, 1)
+
+
+def substitute(text, pattern, replacement):
+    result, count = re.subn(pattern, lambda _: replacement, text, flags=re.M | re.S)
+    if count != 1:
+        raise ValueError("Expected exactly one match for " + pattern)
+    return result
+
+
+def original(path):
+    return subprocess.check_output(
+        ["git", "-C", str(UP), "show", "HEAD:" + path]
+    ).decode("utf-8")
+
+
+def disable_command(text, name, args):
+    pattern = r"^async fn " + name + r"\(" + re.escape(args) + r"\) -> Answer<\(\)> \{.*?^\}"
+    body = "async fn " + name + "(" + args + ") -> Answer<()> {\n"
+    if args:
+        body += "    let _ = app;\n"
+    body += '    Err("LarpingBeer launcher replacement is disabled".into())\n}'
+    return substitute(text, pattern, body)
+
+
+def rgb(hex_value):
+    return "[" + ", ".join("0x" + hex_value[i:i+2] for i in (0, 2, 4)) + "]"
+
+
+def shared_theme(text):
+    colors = {
+        "SURFACE_VOID": "111210", "SURFACE_BASE": "191B18",
+        "SURFACE_RAISED": "20211C", "SURFACE_OVERLAY": "292C25",
+        "SURFACE_HOVER": "393426", "TEXT_PRIMARY": "F4F1E8",
+        "TEXT_SECONDARY": "D2CBBD", "TEXT_TERTIARY": "AAA397",
+        "TEXT_DISABLED": "929084", "BORDER_HAIRLINE": "34352E",
+        "BORDER_STRONG": "4A4438", "BORDER_CONTROL": "A18D68",
+        "BORDER_CONTROL_GLASS": "B2A181", "ACCENT_MAGENTA": "E3982C",
+        "ACCENT_CYAN": "FFBA52", "GLASS_WORST_CASE": "2C281F",
+        "STATUS_EXPERIMENTAL": "DCD0B9",
+    }
+    for name, value in colors.items():
+        pattern = r"(\bpub const " + name + r": Rgba = Rgba::hex\()0x[0-9A-Fa-f]+(\);)"
+        text, n = re.subn(pattern, lambda m: m[1] + "0x" + value + m[2], text)
+        if n != 1:
+            raise ValueError("Missing shared theme token " + name)
+    text = once(text, "[ACCENT_CYAN, Rgba::hex(0x7DC6EB), ACCENT_MAGENTA]",
+                "[ACCENT_CYAN, Rgba::hex(0xFFD18B), ACCENT_MAGENTA]")
+    for name, value in {"RADIUS_XS": "3.0", "RADIUS_S": "5.0", "RADIUS_M": "8.0",
+                        "RADIUS_L": "12.0", "RADIUS_PILL": "8.0"}.items():
+        text, n = re.subn(r"(\bpub const " + name + r": f32 = )[\d.]+;",
+                          lambda m: m[1] + value + ";", text)
+        if n != 1:
+            raise ValueError("Missing radius " + name)
+    tests = r'''#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn palette_contrast_and_packing() {
+        for text in [vd::TEXT_PRIMARY, vd::TEXT_SECONDARY, vd::TEXT_TERTIARY] {
+            for ground in [vd::SURFACE_RAISED, vd::SURFACE_OVERLAY, vd::GLASS_WORST_CASE] {
+                assert!(contrast_ratio(text, ground) >= 4.5);
+            }
+        }
+        for accent in vd::SUNSET_STOPS {
+            assert!(contrast_ratio(vd::ON_ACCENT, accent) >= 6.8);
+        }
+        assert_eq!(Rgba::unpack(0x04030201).pack(), 0x04030201);
+        assert_eq!((vd::GLASS_TINT_ALPHA * 255.0).round() as u8, vd::GLASS_TINT_SHEET.a);
+        assert_eq!(SPRINGS.len(), 7);
+    }
+}
+'''
+    return once(text[:text.index("#[cfg(test)]\nmod tests")], "pub mod vd {", "pub mod vd {") + tests
+
+
+def gpu_theme(text):
+    colors = {
+        "SCRIM": "111210", "GROUND": "20211C", "GROUND_TOP": "292C25",
+        "EDGE": "191B18", "LIFT": "393426", "TRACK": "4A4438",
+        "SHEET": "24231D", "LINE": "34352E", "RIM": "A18D68",
+        "BORDER": "FFBA52", "BORDER_HI": "F4F1E8", "ACCENT": "FFBA52",
+        "ACCENT_DEEP": "E3982C", "SILVER_TOP": "FFCA76", "SILVER_BOT": "E3982C",
+        "INK": "111210", "KNOB_RING": "393426", "WHITE": "F4F1E8",
+        "TEXT": "D2CBBD", "DIM": "AAA397",
+    }
+    for name, value in colors.items():
+        pattern = r"(\bpub const " + name + r": Rgb = )\[[^\]]+\];"
+        text, n = re.subn(pattern, lambda m: m[1] + rgb(value) + ";", text)
+        if n != 1:
+            raise ValueError("Missing GPU theme token " + name)
+    tests = r'''#[cfg(test)]
+mod tests {
+    use super::*;
+    fn luminance(c: Rgb) -> f64 {
+        let lin = |v: u8| {
+            let x = f64::from(v) / 255.0;
+            if x <= 0.04045 { x / 12.92 } else { ((x + 0.055) / 1.055).powf(2.4) }
+        };
+        0.2126 * lin(c[0]) + 0.7152 * lin(c[1]) + 0.0722 * lin(c[2])
+    }
+    fn contrast(a: Rgb, b: Rgb) -> f64 {
+        let (a, b) = (luminance(a), luminance(b));
+        (a.max(b) + 0.05) / (a.min(b) + 0.05)
+    }
+    #[test]
+    fn palette_remains_readable() {
+        for ground in [GROUND, GROUND_TOP, EDGE, LIFT, SHEET] {
+            for text in [WHITE, TEXT, DIM] {
+                assert!(contrast(text, ground) >= 4.5);
+            }
+            assert!(contrast(ACCENT, ground) >= 3.0);
+        }
+        assert!(contrast(INK, SILVER_BOT) >= 4.5);
+        assert!(contrast(RIM, LIFT) >= 3.0);
+    }
+}
+'''
+    return text[:text.index("#[cfg(test)]\nmod tests")] + tests
+
+
+def render_index(text):
+    text = once(text, 'class="is-intro"', 'class=""')
+    text = once(text, "<title>Suspect</title>", "<title>LarpingBeer</title>")
+    brand = '''<button class="vs-mark" type="button" aria-label="LarpingBeer home"><svg viewBox="0 0 32 32" aria-hidden="true"><path fill="#ffba52" d="M4 5h6v22H4zM13 5h6v22h-6zM22 5h6v22h-6z"/></svg><span>LarpingBeer</span></button><span class="lb-preview">Preview</span>'''
+    text = substitute(text, r'<button class="vs-mark".*?</button>', brand)
+    text = once(text, '  <script src="crystal.js"></script>\n', "")
+    text = once(text, 'src="stage.js"', 'src="lb-stage.js"')
+    text = once(text, "</head>", '  <link rel="stylesheet" href="lb-theme.css">\n</head>')
+    text = once(text, '<script src="app.js"></script>',
+                '<script src="app.js"></script>\n  <script src="lb-navigation.js"></script>')
+    return text
+
+
+BUILD_RS = r'''// SPDX-License-Identifier: MIT
+fn main() {
+    let icon = std::path::Path::new("icons").join("icon.ico");
+    let bytes = std::fs::read("larpingbeer.ico").expect("LarpingBeer icon");
+    assert!(bytes.starts_with(&[0, 0, 1, 0]), "Invalid ICO");
+    std::fs::create_dir_all("icons").expect("create icon folder");
+    std::fs::write(icon, bytes).expect("write icon");
+    println!("cargo:rerun-if-changed=larpingbeer.ico");
+    println!("cargo:rerun-if-changed=../ui");
+    let windows = tauri_build::WindowsAttributes::new()
+        .app_manifest(include_str!("windows-app-manifest.xml"));
+    tauri_build::try_build(tauri_build::Attributes::new().windows_attributes(windows))
+        .expect("tauri-build");
+}
+'''
+
+
+def plan():
+    head = subprocess.check_output(["git", "-C", str(UP), "rev-parse", "HEAD"], text=True).strip()
+    if head != PIN:
+        raise ValueError("Unexpected upstream revision " + head)
+    out = {}
+    ui = "launcher/ui/"
+    out[ui + "index.html"] = render_index(original(ui + "index.html")).encode()
+    app = original(ui + "app.js")
+    app = once(app, "    S.update = next;", "    next.launcher_newer = false;\n    S.update = next;")
+    app = once(app, "'GitHub · DKSus17/Suspect'", "'Upstream engine · DKSus17/Suspect'")
+    app = once(app, "document.querySelector('.vs-menu')?.focus", "$('music-key')?.focus")
+    out[ui + "app.js"] = app.encode()
+    for source, target in [("navigation.js", "lb-navigation.js"), ("stage.js", "lb-stage.js"),
+                           ("theme.css", "lb-theme.css")]:
+        out[ui + target] = (OVERLAY / source).read_bytes()
+    libpath = "launcher/src-tauri/src/lib.rs"
+    lib = original(libpath)
+    for name, args in [("launcher_update", "app: AppHandle"),
+                       ("launcher_twin_replace", ""), ("launcher_rename", "app: AppHandle")]:
+        lib = disable_command(lib, name, args)
+    lib = once(lib, "launcher_rename: program.as_deref().is_some_and(selfupdate::renamable),",
+               "launcher_rename: false,")
+    lib = once(lib, "launcher_twin: program.as_deref().and_then(|own| selfupdate::twin(own, VERSION, &selfupdate::version_of))",
+               "launcher_twin: None")
+    out[libpath] = lib.encode()
+    homepath = "launcher/src-tauri/src/home.rs"
+    home = once(original(homepath), 'pub const FOLDER: &str = "Suspect";',
+                'pub const FOLDER: &str = "LarpingBeer";')
+    home = once(home, 'pub const FOLDER_BEFORE: &str = "VIctorySuspect";',
+                'pub const FOLDER_BEFORE: &str = "LarpingBeer-legacy";')
+    out[homepath] = home.encode()
+    placepath = "launcher/src-tauri/src/home/place.rs"
+    place = once(original(placepath), 'const ENV: &str = "SUSPECT_HOME";',
+                 'const ENV: &str = "LARPINGBEER_HOME";')
+    place = once(place, 'const ENV_BEFORE: &str = "VICTORY_SUSPECT_HOME";',
+                 'const ENV_BEFORE: &str = "LARPINGBEER_LEGACY_HOME";')
+    out[placepath] = place.encode()
+    confpath = "launcher/src-tauri/tauri.conf.json"
+    conf = json.loads(original(confpath))
+    conf["productName"] = "LarpingBeer"
+    conf["identifier"] = "com.larpingbeer.launcher"
+    conf["app"]["windows"][0]["title"] = "LarpingBeer"
+    conf["app"]["windows"][0]["backgroundColor"] = "#111210"
+    out[confpath] = (json.dumps(conf, ensure_ascii=False, indent=2) + "\n").encode()
+    out["launcher/src-tauri/build.rs"] = BUILD_RS.encode()
+    icon = (ROOT / "branding" / "larpingbeer.ico").read_bytes()
+    if not icon.startswith(bytes([0, 0, 1, 0])):
+        raise ValueError("Invalid ICO")
+    out["launcher/src-tauri/larpingbeer.ico"] = icon
+    shared = "engine/crates/suspect-ui/src/theme.rs"
+    gpu = "engine/crates/suspect-gpu/src/overlay/suspect/theme.rs"
+    out[shared] = shared_theme(original(shared)).encode()
+    out[gpu] = gpu_theme(original(gpu)).encode()
+    return out
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--check", action="store_true", help="validate inputs without writing")
+    args = parser.parse_args()
+    changes = plan()
+    if not args.check:
+        for path, data in changes.items():
+            dest = UP / path
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            dest.write_bytes(data)
+    print(("Validated" if args.check else "Prepared") + " " + str(len(changes)) + " files")
+
+
+if __name__ == "__main__":
+    main()

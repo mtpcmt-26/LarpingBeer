@@ -1,0 +1,3 @@
+[submodule "vendor/suspect"]
+	path = vendor/suspect
+	url = https://github.com/DKSus17/Suspect.git
