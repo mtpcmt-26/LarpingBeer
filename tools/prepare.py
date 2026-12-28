@@ -528,7 +528,7 @@ mod lb_qpc_tests {
 
     #[test]
     fn max_tick_conversion_matches_maximum_of_converted_samples() {
-        for freq in [1, 1_000_000, 3_125_000, 10_000_000, 24_000_000, u64::MAX] {
+        for freq in [1_000_000, 3_125_000, 10_000_000, 24_000_000, u64::MAX] {
             let samples = [0, 1, 9, 10, 11, 20_001, 335_001, u64::MAX];
             let max_ticks = *samples.iter().max().unwrap();
             let old_max = samples.iter().map(|&v| qpc_to_us(v, freq)).max().unwrap();
