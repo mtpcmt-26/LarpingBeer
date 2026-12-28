@@ -69,6 +69,12 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Rust installation failed' }
           python -B tools/prepare.py
           if ($LASTEXITCODE -ne 0) { throw 'Preparation failed' }
+      - name: Test shared Classic UI theme
+        working-directory: vendor/suspect/engine
+        shell: pwsh
+        run: |
+          cargo test --locked -p suspect-ui --lib
+          if ($LASTEXITCODE -ne 0) { throw 'Shared UI theme tests failed' }
       - name: Test Classic GPU palette contrast
         working-directory: vendor/suspect/engine
         shell: pwsh
