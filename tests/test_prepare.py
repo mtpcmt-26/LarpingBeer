@@ -185,6 +185,14 @@ pub fn driving_counts() -> [u64; 5] {
         with self.assertRaises(ValueError):
             prepare.flight_timing("unexpected")
 
+    def test_zen5_build_profile_is_explicitly_allowed(self):
+        source = "[ValidateSet('dist', 'release')][string]$CargoProfile = 'dist',"
+        result = prepare.build_engine_script(source)
+        self.assertIn("'release-znver5'", result)
+        self.assertIn("CargoProfile = 'dist'", result)
+        with self.assertRaises(ValueError):
+            prepare.build_engine_script("unexpected")
+
     def test_missing_game_manifest_is_reported_as_unverified(self):
         source = '''                None => say("game_manifest_unknown", "warn", none()),
                 _ => {}
