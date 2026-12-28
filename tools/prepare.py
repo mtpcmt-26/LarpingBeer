@@ -203,6 +203,10 @@ def plan():
     lib = once(lib, "launcher_twin: program.as_deref().and_then(|own| selfupdate::twin(own, VERSION, &selfupdate::version_of))\n            .map(|(file, version)| Twin { name: file.file_name().unwrap_or_default().to_string_lossy().into_owned(), version }),",
                "launcher_twin: None,")
     out[libpath] = lib.encode()
+    preview_path = "launcher/ui-preview/pages.test.mjs"
+    preview = original(preview_path)
+    preview = once(preview, "same.words.v_news_both[0]", "same.words.v_news_engine[0]")
+    out[preview_path] = preview.encode()
     acl_path = "launcher/src-tauri/src/uiacl.rs"
     out[acl_path] = extend_uiacl(original(acl_path)).encode()
     startup_path = "launcher/src-tauri/src/startup.rs"

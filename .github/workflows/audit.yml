@@ -6,7 +6,7 @@ permissions:
   contents: read
 jobs:
   launcher-permissions:
-    if: contains(github.event.head_commit.message, '[audit-windows]')
+    if: contains(github.event.head_commit.message, '[audit-windows]') || contains(github.event.head_commit.message, '[audit-launcher]')
     runs-on: windows-latest
     timeout-minutes: 90
     env:
