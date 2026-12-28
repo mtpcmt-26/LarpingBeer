@@ -187,3 +187,18 @@
 @media(prefers-reduced-motion:reduce) {
   .page { animation:none; }
 }
+
+/* Apply the same colors to input states and their secondary labels. */
+:root {
+  --switch-off:#2c2c24;
+  --switch-off-shadow:inset 0 0 0 1px #76684f;
+  --switch-on:#ffba52;
+  --switch-on-shadow:inset 0 0 0 1px #ffcc7d;
+  --thumb:#f4f1e8;
+  --thumb-shadow:none;
+  --track:#4a4438;
+  --fill-glow:none;
+}
+input.switch:checked::before { background:#211a0e; }
+.seg.vs-engines>button[aria-pressed=true] small,
+.seg.vs-engines>button[data-highlight] small { color:#ffd18b; opacity:1; }
