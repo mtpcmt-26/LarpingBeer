@@ -51,7 +51,6 @@ $source = @(
 [IO.File]::WriteAllLines((Join-Path $stage 'SOURCE.txt'), $source)
 $zip = Join-Path $Output 'LarpingBeer-Classic-dev.zip'
 if (Test-Path -LiteralPath $zip) { throw 'Package output already exists' }
-$files = @(Get-ChildItem -LiteralPath $stage -Recurse -File | Select-Object -ExpandProperty FullName)
-Compress-Archive -LiteralPath $files -DestinationPath $zip
+Compress-Archive -Path (Join-Path $stage '*') -DestinationPath $zip
 if (!(Test-Path -LiteralPath $zip -PathType Leaf)) { throw 'Package was not created' }
 Write-Host ('Package SHA256 ' + (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash)
