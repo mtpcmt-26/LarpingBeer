@@ -37,7 +37,15 @@ function Measure-Startup([string]$Exe) {
             $null = $process.Handle
             $stdout = $process.StandardOutput.ReadToEndAsync()
             $stderr = $process.StandardError.ReadToEndAsync()
-            if (!$process.WaitForExit(30000)) {
+            $peak = $null
+            while (!$process.HasExited -and $watch.ElapsedMilliseconds -lt 30000) {
+                try {
+                    $observed = $process.PeakWorkingSet64
+                    if ($null -eq $peak -or $observed -gt $peak) { $peak = $observed }
+                } catch {}
+                $null = $process.WaitForExit(1)
+            }
+            if (!$process.HasExited) {
                 $process.Kill()
                 throw 'CLI startup timed out'
             }
@@ -46,9 +54,8 @@ function Measure-Startup([string]$Exe) {
             $err = $stderr.GetAwaiter().GetResult()
             if ($process.ExitCode -ne 0) { throw "CLI failed: $err" }
             $cpu = $null
-            $peak = $null
             try { $cpu = $process.TotalProcessorTime.TotalMilliseconds } catch {}
-            try { $peak = $process.PeakWorkingSet64 } catch {}
+            try { $peak = [Math]::Max([long]($peak ?? 0), $process.PeakWorkingSet64) } catch {}
             if ($i -ge 2) {
                 $runs += [ordered]@{ elapsed_ms = $watch.Elapsed.TotalMilliseconds; cpu_ms = $cpu; peak_working_set_bytes = $peak }
             }
@@ -83,6 +90,7 @@ try {
         cli_help_startup = $startup
     }
     $report | ConvertTo-Json -Depth 8 | Set-Content -Encoding utf8 (Join-Path $out "$Label.json")
+    Write-Host ("LB_REPORT " + ($report | ConvertTo-Json -Depth 8 -Compress))
     Write-Host "Wrote $Label benchmark results"
 } finally {
     Pop-Location

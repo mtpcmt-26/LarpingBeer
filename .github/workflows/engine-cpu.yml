@@ -39,6 +39,16 @@ jobs:
       - name: Measure LarpingBeer
         shell: pwsh
         run: ./tools/run-bench.ps1 -Label larpingbeer
+      - name: Verify timestamp conversion against wide reference
+        shell: pwsh
+        run: |
+          Push-Location ./vendor/suspect/engine
+          try {
+            $output = & cargo test --release --locked -p suspect-core --lib lb_qpc_tests:: 2>&1
+            $code = $LASTEXITCODE
+            $output | Out-Host
+            if ($code -ne 0 -or !($output -match '1 passed')) { throw 'Timestamp equivalence test failed' }
+          } finally { Pop-Location }
       - name: Compare measurements
         shell: pwsh
         run: |

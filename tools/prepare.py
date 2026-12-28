@@ -272,6 +272,40 @@ def ingame_labels(text):
     return once(text, '        None => "Graphics",', '        None => v.tab.short_label(),')
 
 
+def flight_timing(text):
+    # QPC commonly runs at 10 MHz. This exact integer reduction avoids a
+    # wide division on that path. All other frequencies retain upstream math.
+    text = once(text,
+        "    let f = u128::from(freq.max(1));\n    ((u128::from(delta_ticks) * 1_000_000) / f) as u64",
+        "    if freq == 10_000_000 { return delta_ticks / 10; }\n"
+        "    let f = u128::from(freq.max(1));\n"
+        "    ((u128::from(delta_ticks) * 1_000_000) / f) as u64")
+    return text + r'''
+
+#[cfg(test)]
+mod lb_qpc_tests {
+    use super::qpc_to_us;
+
+    #[test]
+    fn agrees_with_wide_reference() {
+        let reference = |ticks: u64, freq: u64| {
+            ((u128::from(ticks) * 1_000_000) / u128::from(freq.max(1))) as u64
+        };
+        let mut ticks = 0x9e3779b97f4a7c15u64;
+        for _ in 0..10_000 {
+            ticks = ticks.wrapping_mul(6364136223846793005).wrapping_add(1);
+            for freq in [0, 1, 1_000_000, 3_125_000, 10_000_000, 24_000_000, u64::MAX] {
+                assert_eq!(qpc_to_us(ticks, freq), reference(ticks, freq));
+            }
+        }
+        for ticks in [0, 1, 9, 10, 11, u64::MAX] {
+            assert_eq!(qpc_to_us(ticks, 10_000_000), reference(ticks, 10_000_000));
+        }
+    }
+}
+'''
+
+
 def plan():
     head = subprocess.check_output(["git", "-C", str(UP), "rev-parse", "HEAD"], text=True).strip()
     if head != PIN:
@@ -340,6 +374,8 @@ def plan():
     out[logo] = ingame_brand(original(logo)).encode()
     paint = "engine/crates/suspect-ingame-ui/src/paint.rs"
     out[paint] = ingame_labels(original(paint)).encode()
+    flight = "engine/crates/suspect-core/src/flight.rs"
+    out[flight] = flight_timing(original(flight)).encode()
     game_metadata(out)
     return out
 

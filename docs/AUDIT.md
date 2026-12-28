@@ -46,3 +46,13 @@ Fresh RTX installations receive 1440p output, DLSS Balanced, an uncapped frame r
 [Windows regression tests](https://github.com/mtpcmt-26/LarpingBeer/actions/runs/52357111975) passed the first-run settings, metadata, permission and carry-over tests. The [updated launcher build](https://github.com/mtpcmt-26/LarpingBeer/actions/runs/52357111895) and [WebView smoke test](https://github.com/mtpcmt-26/LarpingBeer/actions/runs/52358604071) passed.
 
 The 120 FPS goal and performance relative to VODKA or Suspect remain unmeasured. Equivalent in-game benchmark runs are required to establish either result.
+
+## Workspace and Classic identity verification
+
+The [Windows build](https://github.com/mtpcmt-26/LarpingBeer/actions/runs/52364797440)
+built the launcher and Classic and verified artifact checksums. It passed
+89 shared UI tests and 195 in-game UI tests. The [regression run](https://github.com/mtpcmt-26/LarpingBeer/actions/runs/52364797552)
+passed snapshot, archive, runtime, signature and permission checks.
+The [WebView smoke run](https://github.com/mtpcmt-26/LarpingBeer/actions/runs/52374150659)
+passed navigation and captured hosted screenshots after fixing active-page
+state. These checks do not verify gameplay or GPU performance.

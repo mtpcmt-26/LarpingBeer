@@ -61,6 +61,17 @@ class PreparationTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             prepare.ingame_labels("unexpected")
 
+    def test_flight_timing_preserves_fallback(self):
+        source = ("pub fn qpc_to_us(delta_ticks: u64, freq: u64) -> u64 {\n"
+                  "    let f = u128::from(freq.max(1));\n"
+                  "    ((u128::from(delta_ticks) * 1_000_000) / f) as u64\n}\n")
+        result = prepare.flight_timing(source)
+        self.assertIn("if freq == 10_000_000", result)
+        self.assertIn("u128::from(freq.max(1))", result)
+        self.assertIn("agrees_with_wide_reference", result)
+        with self.assertRaises(ValueError):
+            prepare.flight_timing("unexpected")
+
     def test_rgb(self):
         self.assertEqual(prepare.rgb("FFBA52"), "[0xFF, 0xBA, 0x52]")
 
