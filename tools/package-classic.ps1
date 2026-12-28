@@ -23,6 +23,9 @@ if ($sha -ne $info.sha256) { throw 'Built executable hash does not match' }
 $stage = Join-Path $env:RUNNER_TEMP ('lb-classic-' + [Guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Path $stage | Out-Null
 Copy-Item -LiteralPath $exe, $infoPath -Destination $stage
+$bin = Join-Path $stage 'bin'
+New-Item -ItemType Directory -Path $bin | Out-Null
+Copy-Item -LiteralPath $exe -Destination (Join-Path $bin 'victory-suspect.exe')
 if ($Zen5Artifact) {
     $zen5Exe = Join-Path $Zen5Artifact 'suspect-classic.exe'
     $zen5InfoPath = Join-Path $Zen5Artifact 'build-info.json'
@@ -47,6 +50,7 @@ Write-Host ('Package SHA256 ' + (Get-FileHash -LiteralPath $zip -Algorithm SHA25
     $zen5Sha = (Get-FileHash -LiteralPath $zen5Exe -Algorithm SHA256).Hash
     if ($zen5Sha -ne $zen5Info.sha256) { throw 'Zen 5 executable hash does not match' }
     Copy-Item -LiteralPath $zen5Exe -Destination (Join-Path $stage 'victory-suspect-znver5.exe')
+    Copy-Item -LiteralPath $zen5Exe -Destination (Join-Path $bin 'victory-suspect-znver5.exe')
     Copy-Item -LiteralPath $zen5InfoPath -Destination (Join-Path $stage 'build-info-znver5.json')
 }
 Copy-Item -LiteralPath (Join-Path $SourceRoot 'engine/LICENSE'), (Join-Path $SourceRoot 'engine/NOTICE.md') -Destination $stage
