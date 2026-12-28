@@ -53,6 +53,10 @@
         : focusPage ? [...root.querySelectorAll('[data-page]')].find(b => b.dataset.page === focusPage) : null;
       restore?.focus({ preventScroll: true });
     }
+    for (const button of root.querySelectorAll('[data-page]')) {
+      if (button.dataset.page === S.page) button.setAttribute('aria-current', 'page');
+      else button.removeAttribute('aria-current');
+    }
     document.documentElement.dataset.vsPage = S.page;
     document.documentElement.dataset.engine = nativeOn() ? 'native' : 'classic';
     const music = $('music-key');
