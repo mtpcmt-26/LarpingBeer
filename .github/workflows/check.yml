@@ -61,8 +61,11 @@ jobs:
           } finally { Pop-Location }
           & ./vendor/suspect/scripts/build-engine.ps1 -CargoProfile release -Jobs 2 -AllowDirty
           if ($LASTEXITCODE -ne 0) { throw 'Engine build failed' }
-          $latest = Get-ChildItem ./vendor/suspect/build/engine -Directory | Sort-Object LastWriteTime -Descending | Select-Object -First 1
-          ./tools/package-classic.ps1 -Artifact $latest.FullName -Output ./release -SourceRoot ./vendor/suspect
+          $latest = Get-ChildItem ./vendor/suspect/build/engine -Directory | Where-Object { $_.Name -notmatch '-znver5-' } | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+          & ./vendor/suspect/scripts/build-engine.ps1 -CpuTarget znver5 -CargoProfile release-znver5 -Jobs 2 -AllowDirty -Tag znver5
+          if ($LASTEXITCODE -ne 0) { throw 'Zen 5 optimized engine build failed' }
+          $zen5 = Get-ChildItem ./vendor/suspect/build/engine -Directory | Where-Object { $_.Name -match '-znver5-' } | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+          ./tools/package-classic.ps1 -Artifact $latest.FullName -Zen5Artifact $zen5.FullName -Output ./release -SourceRoot ./vendor/suspect
       - name: Create and verify artifact checksums
         run: |
           python -B tools/checksums.py release
