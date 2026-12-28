@@ -15,7 +15,7 @@ The original VODKA installation was inspected as a binary package. Its source wa
 
 Open **Actions → Check and build → Run workflow** on GitHub. Enable **Also build the Windows Classic engine** for an additional engine build and UI tests. The launcher and optional engine are uploaded as a workflow artifact. These are development artifacts and have no LarpingBeer signed update channel. The launcher retains upstream signed engine update support when its upstream manifest is available.
 
-The automatic check runs Python preparation tests, validates the pinned source, applies the overlay in the hosted runner, and syntax-checks the JavaScript. A successful check does not establish that a Windows build or in-game session works. Use the Windows workflow and test with an appropriately licensed game copy.
+The automatic check runs Python preparation tests, validates the pinned source, applies the overlay in the hosted runner, and syntax-checks the JavaScript. The [Windows launcher and Classic build](https://github.com/mtpcmt-26/LarpingBeer/actions/runs/52338426884) and [updated launcher build](https://github.com/mtpcmt-26/LarpingBeer/actions/runs/52343479923) succeeded. The updated launcher artifact is named `larpingbeer-windows` on its build run. Its [WebView2 navigation smoke test](https://github.com/mtpcmt-26/LarpingBeer/actions/runs/52345758372) passed. [Permission and palette regression results](docs/AUDIT.md) are recorded in the audit. Gameplay and in-game appearance remain unverified.
 
 ## Source preparation
 

@@ -4,7 +4,7 @@
 
 The accessible Suspect revision `eb76851d91bfe86e76d40ff6b5d48f49f12894e4` contained 3,880 tree entries. A static pattern scan covered 2,594 files with selected source extensions, including legacy code. It searched for process execution, network access, file operations, unsafe blocks, credential-related terms and dynamic execution. Two initial fetch failures were retried successfully. Pattern matches are review leads and do not establish vulnerabilities.
 
-The local VODKA package was inspected read-only. It contained executables, DLLs, compiled shaders, scripts and configuration, with no engine source available for a source-level audit. The original VODKA GitHub repository returned a DMCA access restriction. No binaries were executed or included. A full manual code audit, binary reverse engineering, build verification and gameplay testing remain incomplete.
+The local VODKA package was inspected read-only. It contained executables, DLLs, compiled shaders, scripts and configuration, with no engine source available for a source-level audit. The original VODKA GitHub repository returned a DMCA access restriction. No binaries were executed or included. The local binary was not reverse engineered. Manual source review was selective, and gameplay testing was not performed.
 
 ## Findings and decisions
 
@@ -17,8 +17,16 @@ The local VODKA package was inspected read-only. It contained executables, DLLs,
 | Upstream updates | `launcher/src-tauri/src/update.rs` verifies Ed25519 manifests and constrains redirects. | Retain verification. Disable upstream launcher replacement for the branded build. |
 | Upstream extraction | `launcher/src-tauri/src/mods/add.rs` checks archive paths, symlinks, duplicate names and limits. | Retain checks and run archive regression tests. |
 | Upstream privileges | `launcher/src-tauri/src/tools/elevate.rs` requests Windows elevation for selected operations. | Review each elevated worker and require explicit user consent. |
-| UI permission coverage | `launcher/src-tauri/src/uiacl.rs` lists seven scripts for its static permission check. Other scripts in the page are outside that list. | Extend coverage when adding UI scripts and test actual Tauri permissions. |
+| UI permission coverage | Upstream lists seven scripts for its static permission check. | Preparation adds both LarpingBeer scripts to the list. Seven permission guard tests passed. |
+
+## Hosted verification
+
+- [Windows build](https://github.com/mtpcmt-26/LarpingBeer/actions/runs/52338426884) compiled the launcher and Classic engine and passed 89 `suspect-ui` tests.
+- [Updated launcher build](https://github.com/mtpcmt-26/LarpingBeer/actions/runs/52343479923) compiled the launcher with the legacy intro disabled.
+- [WebView2 smoke test](https://github.com/mtpcmt-26/LarpingBeer/actions/runs/52345758372) launched that executable and rendered settings, versions, diagnostics and play on a hosted Windows runner.
+- [Permission regression tests](https://github.com/mtpcmt-26/LarpingBeer/actions/runs/52347724491) passed seven tests, with one preview-generation test ignored.
+- [Classic GPU palette test](https://github.com/mtpcmt-26/LarpingBeer/actions/runs/52346569976) passed its contrast checks.
 
 ## Verification limits
 
-The hosted check validates deterministic patch application and JavaScript syntax. Windows compilation and the optional Classic UI tests run only when the build workflow is dispatched. The modified in-game palette has no visual or performance validation yet. Upstream tests and snapshots may require updates for the new palette. No claim of a complete security audit or superior runtime performance is made.
+These checks do not establish gameplay compatibility, in-game appearance, performance or a complete security audit. No game installation was accessed or modified. The local VODKA package has no available source for a source-level comparison, and its binaries were not executed. The upstream Native engine was not rebuilt or recolored. The launcher can modify files when its game configuration or mod features are used. Review prompts and back up important data before using those features.
