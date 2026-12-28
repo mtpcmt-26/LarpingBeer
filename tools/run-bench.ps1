@@ -69,7 +69,7 @@ Push-Location (Join-Path $root 'vendor/suspect/engine')
 try {
     $metrics += @(Read-Benchmark 'suspect-core' 'lb_flight')
     $metrics += @(Read-Benchmark 'suspect-settings-core' 'lb_pipeline')
-    if ($metrics.Count -ne 7) { throw 'Expected seven workload measurements' }
+    if ($metrics.Count -ne 8) { throw 'Expected eight workload measurements' }
     & cargo build --release --locked -p suspect --bin victory-suspect
     if ($LASTEXITCODE -ne 0) { throw 'CLI build failed' }
     $exe = Join-Path $env:CARGO_TARGET_DIR 'release/victory-suspect.exe'
