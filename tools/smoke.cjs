@@ -69,6 +69,10 @@ async function main() {
       const paneBox = await page.locator('#pane').boundingBox();
       assert.ok(navBox && paneBox && paneBox.y >= navBox.y + navBox.height - 1,
         'Navigation overlaps the content pane');
+      if (destination === 'versions') {
+        assert.ok((await content.innerText()).includes('LARPINGBEER CLASSIC'), 'Classic branding is missing');
+        assert.ok((await content.innerText()).includes('SUSPECT NATIVE'), 'Native attribution is missing');
+      }
       if (destination === 'settings' || destination === 'versions') await evidence(destination);
       console.log('Rendered', destination);
     }

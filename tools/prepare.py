@@ -317,6 +317,7 @@ def plan():
     app = once(app, "    S.update = next;", "    next.launcher_newer = false;\n    S.update = next;")
     app = once(app, "'GitHub · DKSus17/Suspect'", "'Upstream engine · DKSus17/Suspect'")
     app = once(app, "document.querySelector('.vs-menu')?.focus", "$('music-key')?.focus")
+    app = once(app, "classic: 'SUSPECT CLASSIC'", "classic: 'LARPINGBEER CLASSIC'")
     out[ui + "app.js"] = app.encode()
     for source, target in [("navigation.js", "lb-navigation.js"), ("stage.js", "lb-stage.js"),
                            ("theme.css", "lb-theme.css")]:
