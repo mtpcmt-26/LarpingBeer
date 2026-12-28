@@ -185,6 +185,55 @@ pub fn driving_counts() -> [u64; 5] {
         with self.assertRaises(ValueError):
             prepare.flight_timing("unexpected")
 
+
+    def test_adaptive_deferred_lists_default_to_auto_but_keep_explicit_opt_out(self):
+        source = '''        match asked.map(|v| v.trim().to_ascii_lowercase()).as_deref() {
+            Some("1" | "on" | "true" | "yes") => Self::On,
+            Some("auto") => Self::Auto,
+            _ => Self::Off,
+        }
+        /// Whether list calls are deferred (default OFF).
+        #[test]
+        fn defer_lists_defaults_off_and_parses_overrides() {
+            for off in [None, Some(""), Some("0"), Some("off"), Some("OFF"), Some("false"), Some("no"), Some("bogus")] {
+                assert_eq!(DeferMode::parse(off), DeferMode::Off, "{off:?}");
+            }
+        }'''
+        result = prepare.adaptive_deferred_lists(source)
+        self.assertIn("None => Self::Auto", result)
+        self.assertIn("assert_eq!(DeferMode::parse(None), DeferMode::Auto);", result)
+        self.assertIn("default auto", result)
+        self.assertIn('Some("0")', result)
+        with self.assertRaises(ValueError):
+            prepare.adaptive_deferred_lists("unexpected")
+
+    def test_copy_batch_barriers_and_slab_budget_guard_default_on_with_opt_out(self):
+        source = '''pub(crate) fn copy_batch_barriers() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    env_bool_default_off(
+        &ON,
+        "SUSPECT_COPY_BATCH_BARRIERS",
+        "collapsed copy-after batch barriers (Loom C56)",
+    )
+}
+pub(crate) fn owned_slab_budget() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    env_bool_default_off(&ON, OWNED_SLAB_BUDGET, "gate owned slab growth on the card budget")
+}
+PerfFlagEntry { name: "SUSPECT_COPY_BATCH_BARRIERS", label: "collapsed copy-after batch barriers", default_on: false, value: copy_batch_barriers() },
+PerfFlagEntry { name: OWNED_SLAB_BUDGET, label: "gate owned slab growth on the card budget", default_on: false, value: owned_slab_budget() },
+            ("SUSPECT_COPY_BATCH_BARRIERS", super::copy_batch_barriers),
+            (super::OWNED_SLAB_BUDGET, super::owned_slab_budget),
+            (super::BATCH_REMAKE, super::batch_remake as fn() -> bool),'''
+        result = prepare.enable_copy_batch_and_budget_guards(source)
+        self.assertIn("env_bool_default_on(", result)
+        self.assertIn("default_on: true", result)
+        self.assertNotIn('("SUSPECT_COPY_BATCH_BARRIERS", super::copy_batch_barriers),', result)
+        self.assertIn('("SUSPECT_COPY_BATCH_BARRIERS", super::copy_batch_barriers as fn() -> bool)', result)
+        self.assertIn('(super::OWNED_SLAB_BUDGET, super::owned_slab_budget)', result)
+        with self.assertRaises(ValueError):
+            prepare.enable_copy_batch_and_budget_guards("unexpected")
+
     def test_zen5_build_profile_is_explicitly_allowed(self):
         source = "[ValidateSet('dist', 'release')][string]$CargoProfile = 'dist',"
         result = prepare.build_engine_script(source)
