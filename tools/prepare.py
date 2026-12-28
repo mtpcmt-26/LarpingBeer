@@ -396,11 +396,104 @@ def flight_timing(text):
         "    if freq == 10_000_000 { return delta_ticks / 10; }\n"
         "    let f = u128::from(freq.max(1));\n"
         "    ((u128::from(delta_ticks) * 1_000_000) / f) as u64")
+    text = once(text,
+        "static MAX_FRAME_GAP_US: AtomicU64 = AtomicU64::new(0);\nstatic MAX_PRE_SUBMIT_US: AtomicU64 = AtomicU64::new(0);",
+        "static MAX_FRAME_GAP_TICKS: AtomicU64 = AtomicU64::new(0);\n"
+        "static MAX_PRE_SUBMIT_TICKS: AtomicU64 = AtomicU64::new(0);\n"
+        "static HITCH_THRESHOLD_TICKS: OnceLock<(u64, u64)> = OnceLock::new();")
+    text = once(text,
+        "static LAST_CPU_US: AtomicU32 = AtomicU32::new(0);\n\n"
+        "pub fn last_cpu_ms() -> f32 {\n"
+        "    LAST_CPU_US.load(Ordering::Relaxed) as f32 / 1000.0\n"
+        "}\n\n"
+        "fn cpu_us(prev: u64, call: u64, freq: u64) -> u32 {\n"
+        "    if prev != 0 && call > prev {\n"
+        "        qpc_to_us(call - prev, freq).min(u64::from(u32::MAX)) as u32\n"
+        "    } else {\n"
+        "        0\n"
+        "    }\n"
+        "}",
+        "static LAST_CPU_TICKS: AtomicU64 = AtomicU64::new(0);\n\n"
+        "pub fn last_cpu_ms() -> f32 {\n"
+        "    (qpc_to_us(LAST_CPU_TICKS.load(Ordering::Relaxed), qpc_freq())\n"
+        "        .min(u64::from(u32::MAX)) as f32) / 1000.0\n"
+        "}\n\n"
+        "fn cpu_delta_ticks(prev: u64, call: u64) -> u64 {\n"
+        "    if prev != 0 && call > prev { call - prev } else { 0 }\n"
+        "}\n\n"
+        "#[cfg(test)]\n"
+        "fn cpu_us(prev: u64, call: u64, freq: u64) -> u32 {\n"
+        "    qpc_to_us(cpu_delta_ticks(prev, call), freq).min(u64::from(u32::MAX)) as u32\n"
+        "}")
+    text = once(text,
+        "    LAST_CPU_US.store(cpu_us(prev_present_end, present_call, freq), Ordering::Relaxed);",
+        "    LAST_CPU_TICKS.store(cpu_delta_ticks(prev_present_end, present_call), Ordering::Relaxed);")
+    text = once(text,
+        "    if prev_present_end != 0 {\n"
+        "        let gap_us = frame.frame_gap_us(freq);\n"
+        "        let pre_us = frame.pre_submit_gap_us(freq);\n"
+        "        MAX_FRAME_GAP_US.fetch_max(gap_us, Ordering::Relaxed);\n"
+        "        MAX_PRE_SUBMIT_US.fetch_max(pre_us, Ordering::Relaxed);\n"
+        "        if gap_us > FRAME_GAP_TRIGGER_US {\n"
+        "            OVER_33MS.fetch_add(1, Ordering::Relaxed);\n"
+        "        }\n"
+        "        if pre_us > PRE_SUBMIT_TRIGGER_US {\n"
+        "            PRE_SUBMIT_OVER_20MS.fetch_add(1, Ordering::Relaxed);\n"
+        "        }\n"
+        "    }",
+        "    if prev_present_end != 0 {\n"
+        "        // Keep the per-present path in raw QPC ticks. Convert to microseconds\n"
+        "        // only when telemetry is read, not on every rendered frame.\n"
+        "        let gap_ticks = now.saturating_sub(prev_present_end);\n"
+        "        let pre_ticks = first_submit_begin.saturating_sub(prev_present_end);\n"
+        "        MAX_FRAME_GAP_TICKS.fetch_max(gap_ticks, Ordering::Relaxed);\n"
+        "        MAX_PRE_SUBMIT_TICKS.fetch_max(pre_ticks, Ordering::Relaxed);\n"
+        "        let (frame_threshold, pre_threshold) = *HITCH_THRESHOLD_TICKS.get_or_init(|| (\n"
+        "            ticks_for_us_over(freq, FRAME_GAP_TRIGGER_US),\n"
+        "            ticks_for_us_over(freq, PRE_SUBMIT_TRIGGER_US),\n"
+        "        ));\n"
+        "        if gap_ticks >= frame_threshold {\n"
+        "            OVER_33MS.fetch_add(1, Ordering::Relaxed);\n"
+        "        }\n"
+        "        if pre_ticks >= pre_threshold {\n"
+        "            PRE_SUBMIT_OVER_20MS.fetch_add(1, Ordering::Relaxed);\n"
+        "        }\n"
+        "    }")
+    text = once(text,
+        "pub fn driving_counts() -> [u64; 5] {\n"
+        "    [\n"
+        "        OVER_33MS.load(Ordering::Relaxed),\n"
+        "        PRE_SUBMIT_OVER_20MS.load(Ordering::Relaxed),\n"
+        "        MAX_FRAME_GAP_US.load(Ordering::Relaxed),\n"
+        "        MAX_PRE_SUBMIT_US.load(Ordering::Relaxed),\n"
+        "        COMPLETED_DUMPS.load(Ordering::Relaxed),\n"
+        "    ]\n"
+        "}",
+        "pub fn driving_counts() -> [u64; 5] {\n"
+        "    let freq = qpc_freq();\n"
+        "    [\n"
+        "        OVER_33MS.load(Ordering::Relaxed),\n"
+        "        PRE_SUBMIT_OVER_20MS.load(Ordering::Relaxed),\n"
+        "        qpc_to_us(MAX_FRAME_GAP_TICKS.load(Ordering::Relaxed), freq),\n"
+        "        qpc_to_us(MAX_PRE_SUBMIT_TICKS.load(Ordering::Relaxed), freq),\n"
+        "        COMPLETED_DUMPS.load(Ordering::Relaxed),\n"
+        "    ]\n"
+        "}")
+    helper = r'''
+/// First tick count whose converted duration is strictly greater than the threshold.
+#[inline]
+fn ticks_for_us_over(freq: u64, us: u64) -> u64 {
+    let numerator = (u128::from(us) + 1) * u128::from(freq.max(1));
+    ((numerator + 999_999) / 1_000_000) as u64
+}
+'''
+    text = once(text, "pub fn on_present_end(",
+                helper + "\npub fn on_present_end(")
     return text + r'''
 
 #[cfg(test)]
 mod lb_qpc_tests {
-    use super::qpc_to_us;
+    use super::*;
 
     #[test]
     fn agrees_with_wide_reference() {
@@ -418,9 +511,41 @@ mod lb_qpc_tests {
             assert_eq!(qpc_to_us(ticks, 10_000_000), reference(ticks, 10_000_000));
         }
     }
+
+    #[test]
+    fn tick_thresholds_preserve_strict_microsecond_boundaries() {
+        for freq in [1, 1_000_000, 3_125_000, 10_000_000, 24_000_000, u64::MAX] {
+            for threshold in [FRAME_GAP_TRIGGER_US, PRE_SUBMIT_TRIGGER_US] {
+                let first_over = ticks_for_us_over(freq, threshold);
+                assert!(first_over > 0);
+                assert!(qpc_to_us(first_over - 1, freq) <= threshold,
+                    "freq={freq}, threshold={threshold}");
+                assert!(qpc_to_us(first_over, freq) > threshold,
+                    "freq={freq}, threshold={threshold}");
+            }
+        }
+    }
+
+    #[test]
+    fn max_tick_conversion_matches_maximum_of_converted_samples() {
+        for freq in [1, 1_000_000, 3_125_000, 10_000_000, 24_000_000, u64::MAX] {
+            let samples = [0, 1, 9, 10, 11, 20_001, 335_001, u64::MAX];
+            let max_ticks = *samples.iter().max().unwrap();
+            let old_max = samples.iter().map(|&v| qpc_to_us(v, freq)).max().unwrap();
+            assert_eq!(qpc_to_us(max_ticks, freq), old_max);
+        }
+    }
+
+    #[test]
+    fn cpu_delta_keeps_previous_timestamp_validation() {
+        assert_eq!(cpu_delta_ticks(0, 42_000), 0);
+        assert_eq!(cpu_delta_ticks(1_000, 0), 0);
+        assert_eq!(cpu_delta_ticks(42_000, 1_000), 0);
+        assert_eq!(cpu_delta_ticks(1_000, 42_000), 41_000);
+        assert_eq!(qpc_to_us(cpu_delta_ticks(1, u64::MAX), 1_000_000), u32::MAX as u64);
+    }
 }
 '''
-
 
 def plan():
     head = subprocess.check_output(["git", "-C", str(UP), "rev-parse", "HEAD"], text=True).strip()
