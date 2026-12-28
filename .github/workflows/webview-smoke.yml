@@ -1,8 +1,5 @@
 name: Launcher WebView smoke
 on:
-  push:
-    branches: [main]
-    paths: [".github/workflows/webview-smoke.yml", "tools/smoke.cjs"]
   workflow_run:
     workflows: ["Check and build"]
     types: [completed]
@@ -12,40 +9,25 @@ permissions:
 jobs:
   smoke:
     if: >-
-      github.event_name == 'push' ||
-      (github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.conclusion == 'success' &&
       github.event.workflow_run.event == 'push' &&
       github.event.workflow_run.head_branch == 'main' &&
       github.event.workflow_run.head_repository.full_name == github.repository &&
-      contains(github.event.workflow_run.head_commit.message, '[verify-windows]'))
+      (contains(github.event.workflow_run.head_commit.message, '[verify-windows]') ||
+       contains(github.event.workflow_run.head_commit.message, '[smoke-windows]'))
     runs-on: windows-latest
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
-          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+          ref: ${{ github.event.workflow_run.head_sha }}
           persist-credentials: false
       - uses: actions/download-artifact@v4
         with:
           name: larpingbeer-windows
           path: app
-          run-id: ${{ github.event.workflow_run.id || '52338426884' }}
+          run-id: ${{ github.event.workflow_run.id }}
           github-token: ${{ secrets.GITHUB_TOKEN }}
       - name: Exercise the launcher in WebView2
         shell: pwsh
-        run: |
-          $ErrorActionPreference = 'Stop'
-          $deps = Join-Path $env:RUNNER_TEMP 'lb-smoke-deps'
-          npm install --prefix $deps --no-save --ignore-scripts playwright-core@1.55.0
-          if ($LASTEXITCODE -ne 0) { throw 'Dependency installation failed' }
-          $env:LB_PLAYWRIGHT = Join-Path $deps 'node_modules/playwright-core'
-          $env:LARPINGBEER_HOME = Join-Path $env:RUNNER_TEMP 'lb-smoke-home'
-          $env:WEBVIEW2_USER_DATA_FOLDER = Join-Path $env:RUNNER_TEMP 'lb-webview'
-          $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = '--remote-debugging-port=9222'
-          $process = Start-Process -FilePath ./app/LarpingBeer-Launcher.exe -PassThru
-          try {
-            node tools/smoke.cjs
-            if ($LASTEXITCODE -ne 0) { throw 'Launcher smoke test failed' }
-          } finally {
-            if (!$process.HasExited) { Stop-Process -Id $process.Id -Force }
-          }
+        run: ./tools/run-smoke.ps1

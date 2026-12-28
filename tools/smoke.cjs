@@ -19,9 +19,14 @@ async function main() {
       if (!page) await new Promise(resolve => setTimeout(resolve, 500));
     }
     assert.ok(page, 'Launcher WebView did not appear');
+    console.log('WebView URL', page.url());
     const errors = [];
     page.on('pageerror', error => errors.push(String(error)));
-    await page.waitForSelector('#nav .lb-navigation', { timeout: 90000 });
+    try { await page.waitForSelector('#nav .lb-navigation', { timeout: 45000 }); }
+    catch (error) {
+      console.error('Page state', (await page.locator('body').innerText().catch(() => '')).slice(0, 2000), errors);
+      throw error;
+    }
     assert.match(await page.locator('.vs-mark').innerText(), /LarpingBeer/);
     await page.waitForSelector('#main .vs-home', { timeout: 30000 });
     for (const destination of ['settings', 'versions', 'diag', 'play']) {

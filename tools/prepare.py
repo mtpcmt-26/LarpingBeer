@@ -195,6 +195,11 @@ def plan():
     lib = once(lib, "launcher_twin: program.as_deref().and_then(|own| selfupdate::twin(own, VERSION, &selfupdate::version_of))\n            .map(|(file, version)| Twin { name: file.file_name().unwrap_or_default().to_string_lossy().into_owned(), version }),",
                "launcher_twin: None,")
     out[libpath] = lib.encode()
+    startup_path = "launcher/src-tauri/src/startup.rs"
+    startup = original(startup_path)
+    startup = substitute(startup, r"^fn show_logo\(app: &AppHandle\) -> bool \{.*?^\}",
+                         "fn show_logo(_: &AppHandle) -> bool { false }")
+    out[startup_path] = startup.encode()
     homepath = "launcher/src-tauri/src/home.rs"
     home = once(original(homepath), 'pub const FOLDER: &str = "Suspect";',
                 'pub const FOLDER: &str = "LarpingBeer";')
