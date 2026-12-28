@@ -337,6 +337,12 @@ def plan():
     preview = once(preview, "same.words.v_news_both[0]", "same.words.v_news_engine[0]")
     preview = once(preview, "const NAMES = ['SUSPECT NATIVE', 'SUSPECT CLASSIC'];",
                    "const NAMES = ['SUSPECT NATIVE', 'LARPINGBEER CLASSIC'];")
+    preview = once(preview,
+        "    const text = (key) => w.words[key][0].replaceAll('{0}', `SUSPECT ${there}`).replaceAll('{1}', `SUSPECT ${here}`);",
+        "    const label = (kind) => kind === 'CLASSIC' ? 'LARPINGBEER CLASSIC' : 'SUSPECT NATIVE';\n"
+        "    const text = (key) => w.words[key][0].replaceAll('{0}', label(there)).replaceAll('{1}', label(here));")
+    preview = once(preview, "w.main.textContent.includes(`SUSPECT ${here}`)",
+                   "w.main.textContent.includes(label(here))")
     out[preview_path] = preview.encode()
     acl_path = "launcher/src-tauri/src/uiacl.rs"
     out[acl_path] = extend_uiacl(original(acl_path)).encode()
