@@ -32,6 +32,14 @@ class PreparationTests(unittest.TestCase):
         self.assertIn("lb-stage.js", result)
         self.assertNotIn("crystal.js", result)
 
+    def test_ui_permission_guard_covers_overlay_scripts(self):
+        source = ('const SCRIPTS: [(&str, &str); 7] = ['
+                  '("prepare.js", include_str!("../../ui/prepare.js"))];')
+        result = prepare.extend_uiacl(source)
+        self.assertIn('; 9]', result)
+        self.assertIn('lb-navigation.js', result)
+        self.assertIn('lb-stage.js', result)
+
     def test_rgb(self):
         self.assertEqual(prepare.rgb("FFBA52"), "[0xFF, 0xBA, 0x52]")
 

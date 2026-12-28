@@ -170,6 +170,14 @@ fn main() {
 '''
 
 
+def extend_uiacl(text):
+    text = once(text, 'const SCRIPTS: [(&str, &str); 7]', 'const SCRIPTS: [(&str, &str); 9]')
+    return once(text, '("prepare.js", include_str!("../../ui/prepare.js"))];',
+                '("prepare.js", include_str!("../../ui/prepare.js")), '
+                '("lb-navigation.js", include_str!("../../ui/lb-navigation.js")), '
+                '("lb-stage.js", include_str!("../../ui/lb-stage.js"))];')
+
+
 def plan():
     head = subprocess.check_output(["git", "-C", str(UP), "rev-parse", "HEAD"], text=True).strip()
     if head != PIN:
@@ -195,6 +203,8 @@ def plan():
     lib = once(lib, "launcher_twin: program.as_deref().and_then(|own| selfupdate::twin(own, VERSION, &selfupdate::version_of))\n            .map(|(file, version)| Twin { name: file.file_name().unwrap_or_default().to_string_lossy().into_owned(), version }),",
                "launcher_twin: None,")
     out[libpath] = lib.encode()
+    acl_path = "launcher/src-tauri/src/uiacl.rs"
+    out[acl_path] = extend_uiacl(original(acl_path)).encode()
     startup_path = "launcher/src-tauri/src/startup.rs"
     startup = original(startup_path)
     startup = substitute(startup, r"^fn show_logo\(app: &AppHandle\) -> bool \{.*?^\}",
