@@ -1,0 +1,53 @@
+name: Engine CPU baseline
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  benchmark:
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[bench-engine]')
+    runs-on: windows-latest
+    timeout-minutes: 180
+    env:
+      RUSTUP_TOOLCHAIN: 1.98.1
+      CARGO_PROFILE_RELEASE_DEBUG: 0
+      CARGO_BUILD_JOBS: 2
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          submodules: true
+          persist-credentials: false
+      - name: Install pinned toolchain
+        shell: pwsh
+        run: |
+          rustup toolchain install 1.98.1 --profile minimal
+          if ($LASTEXITCODE -ne 0) { throw 'Rust installation failed' }
+          "CARGO_TARGET_DIR=$env:RUNNER_TEMP\lb-bench-target" >> $env:GITHUB_ENV
+      - name: Install identical benchmark harnesses
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force ./vendor/suspect/engine/crates/suspect-core/tests | Out-Null
+          Copy-Item -LiteralPath ./bench/lb_flight.rs -Destination ./vendor/suspect/engine/crates/suspect-core/tests/lb_flight.rs
+          Copy-Item -LiteralPath ./bench/lb_pipeline.rs -Destination ./vendor/suspect/engine/crates/suspect-settings-core/tests/lb_pipeline.rs
+      - name: Measure pinned Suspect
+        shell: pwsh
+        run: ./tools/run-bench.ps1 -Label suspect
+      - name: Prepare LarpingBeer
+        run: python -B tools/prepare.py
+      - name: Measure LarpingBeer
+        shell: pwsh
+        run: ./tools/run-bench.ps1 -Label larpingbeer
+      - name: Compare measurements
+        shell: pwsh
+        run: |
+          python -B tools/compare-bench.py perf-results | Tee-Object -FilePath perf-results/comparison.md
+          if ($LASTEXITCODE -ne 0) { throw 'Comparison failed' }
+          Get-Content perf-results/comparison.md >> $env:GITHUB_STEP_SUMMARY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: larpingbeer-engine-cpu-baseline
+          path: perf-results/
+          if-no-files-found: warn
