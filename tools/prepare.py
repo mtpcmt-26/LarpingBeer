@@ -178,6 +178,28 @@ def extend_uiacl(text):
                 '("lb-stage.js", include_str!("../../ui/lb-stage.js"))];')
 
 
+def manifest_diagnostic(text):
+    old = '''                None => say("game_manifest_unknown", "warn", none()),
+                _ => {}
+            }
+        }'''
+    new = '''                None => say("game_manifest_unknown", "warn", none()),
+                _ => {}
+            }
+        } else {
+            // Missing metadata is not evidence of a compatible game build.
+            say("game_manifest_unknown", "warn", none());
+        }'''
+    return once(text, old, new)
+
+
+def brand_preview_labels(text):
+    old = "  const text = (key) => w.words[key][0].replaceAll('{0}', `SUSPECT ${there}`).replaceAll('{1}', `SUSPECT ${here}`);"
+    new = "  const engineName = (name) => name === 'CLASSIC' ? 'LARPINGBEER CLASSIC' : 'SUSPECT NATIVE';\n  const text = (key) => w.words[key][0].replaceAll('{0}', engineName(there)).replaceAll('{1}', engineName(here));"
+    text = once(text, old, new)
+    return once(text, "const NAMES = ['SUSPECT NATIVE', 'SUSPECT CLASSIC'];",
+                "const NAMES = ['SUSPECT NATIVE', 'LARPINGBEER CLASSIC'];")
+
 def game_metadata(out):
     cargo_path = "launcher/src-tauri/Cargo.toml"
     cargo = once(original(cargo_path), 'serde_json = "1"\n', 'serde_json = "1"\nquick-xml = "=0.42.0"\n')
@@ -218,6 +240,7 @@ def game_metadata(out):
                 _ => {}
             }
         }""")
+    checks = manifest_diagnostic(checks)
     out[checks_path] = checks.encode()
     words_path = "launcher/ui/i18n.js"
     words = once(original(words_path), "  c_game_build:", """  c_game_exe_format: ['The game executable could not be verified as an x64 Windows executable.', 'No se pudo verificar que el ejecutable sea un programa Windows x64.'],
@@ -335,8 +358,7 @@ def plan():
     preview_path = "launcher/ui-preview/pages.test.mjs"
     preview = original(preview_path)
     preview = once(preview, "same.words.v_news_both[0]", "same.words.v_news_engine[0]")
-    preview = once(preview, "const NAMES = ['SUSPECT NATIVE', 'SUSPECT CLASSIC'];",
-                   "const NAMES = ['SUSPECT NATIVE', 'LARPINGBEER CLASSIC'];")
+    preview = brand_preview_labels(preview)
     out[preview_path] = preview.encode()
     acl_path = "launcher/src-tauri/src/uiacl.rs"
     out[acl_path] = extend_uiacl(original(acl_path)).encode()
