@@ -27,7 +27,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Preparation failed' }
       - name: Test launcher permission guards
         working-directory: vendor/suspect/launcher/src-tauri
-        run: cargo test --locked --lib uiacl::
+        run: 'cargo test --locked --lib uiacl::'
   classic-palette:
     if: contains(github.event.head_commit.message, '[audit-windows]')
     runs-on: windows-latest
