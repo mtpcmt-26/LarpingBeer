@@ -397,6 +397,42 @@ def flight_timing(text):
         "    let f = u128::from(freq.max(1));\n"
         "    ((u128::from(delta_ticks) * 1_000_000) / f) as u64")
     text = once(text,
+        "pub fn note_submit_end(start_qpc: u64) {\n"
+        "    ACTIVE.submits.fetch_add(1, Ordering::Relaxed);\n"
+        "    if !enabled() || start_qpc == 0 {\n"
+        "        return;\n"
+        "    }",
+        "pub fn note_submit_end(start_qpc: u64) {\n"
+        "    if !enabled() {\n"
+        "        return;\n"
+        "    }\n"
+        "    ACTIVE.submits.fetch_add(1, Ordering::Relaxed);\n"
+        "    if start_qpc == 0 {\n"
+        "        return;\n"
+        "    }")
+    text = once(text,
+        "pub fn add_tex_drain_us(us: u64) {\n"
+        "    if us != 0 {\n"
+        "        ACTIVE.tex_drain_us.fetch_add(us, Ordering::Relaxed);\n"
+        "    }\n"
+        "}",
+        "pub fn add_tex_drain_us(us: u64) {\n"
+        "    if us != 0 && enabled() {\n"
+        "        ACTIVE.tex_drain_us.fetch_add(us, Ordering::Relaxed);\n"
+        "    }\n"
+        "}")
+    text = once(text,
+        "pub fn add_bink_us(us: u64) {\n"
+        "    if us != 0 {\n"
+        "        ACTIVE.bink_us.fetch_add(us, Ordering::Relaxed);\n"
+        "    }\n"
+        "}",
+        "pub fn add_bink_us(us: u64) {\n"
+        "    if us != 0 && enabled() {\n"
+        "        ACTIVE.bink_us.fetch_add(us, Ordering::Relaxed);\n"
+        "    }\n"
+        "}")
+    text = once(text,
         "static MAX_FRAME_GAP_US: AtomicU64 = AtomicU64::new(0);\nstatic MAX_PRE_SUBMIT_US: AtomicU64 = AtomicU64::new(0);",
         "static MAX_FRAME_GAP_TICKS: AtomicU64 = AtomicU64::new(0);\n"
         "static MAX_PRE_SUBMIT_TICKS: AtomicU64 = AtomicU64::new(0);\n"
@@ -426,9 +462,42 @@ def flight_timing(text):
         "    qpc_to_us(cpu_delta_ticks(prev, call), freq).min(u64::from(u32::MAX)) as u32\n"
         "}")
     text = once(text,
-        "    LAST_CPU_US.store(cpu_us(prev_present_end, present_call, freq), Ordering::Relaxed);",
-        "    LAST_CPU_TICKS.store(cpu_delta_ticks(prev_present_end, present_call), Ordering::Relaxed);")
-    text = once(text,
+        "let present_id = ACTIVE.present_id.fetch_add(1, Ordering::Relaxed) + 1;",
+        "let recorder_enabled = enabled();\n"
+        "    let present_id = if recorder_enabled {\n"
+        "        ACTIVE.present_id.fetch_add(1, Ordering::Relaxed) + 1\n"
+        "    } else {\n"
+        "        0\n"
+        "    };")
+    old_block = (
+        "    let first_submit_begin = take_before_now(&ACTIVE.first_submit_begin);\n"
+        "    let phases_begin = take_before_now(&ACTIVE.phases_begin);\n"
+        "    let first_subrender_task = take_before_now(&ACTIVE.first_subrender_task);\n"
+        "    let last_submit_end = ACTIVE.last_submit_end.swap(0, Ordering::Relaxed);\n"
+        "    let present_call = take_before_now(&ACTIVE.present_call);\n"
+        "    LAST_CPU_US.store(cpu_us(prev_present_end, present_call, freq), Ordering::Relaxed);\n"
+        "    let bink_us = ACTIVE.bink_us.swap(0, Ordering::Relaxed);\n"
+        "    let tex_drain_us = ACTIVE.tex_drain_us.swap(0, Ordering::Relaxed);\n"
+        "    let submits = ACTIVE.submits.swap(0, Ordering::Relaxed);\n"
+        "    let max_submit_us = ACTIVE.max_submit_us.swap(0, Ordering::Relaxed);\n\n"
+        "    let frame = FlightFrame {\n"
+        "        present_id,\n"
+        "        prev_present_end,\n"
+        "        phases_begin,\n"
+        "        first_subrender_task,\n"
+        "        first_submit_begin,\n"
+        "        last_submit_end,\n"
+        "        present_call,\n"
+        "        present_end: now,\n"
+        "        pso_wait_us,\n"
+        "        bink_us,\n"
+        "        tex_drain_us,\n"
+        "        rt_compact_count,\n"
+        "        draws: draws.min(u64::from(u32::MAX)) as u32,\n"
+        "        fg_state,\n"
+        "        submits,\n"
+        "        max_submit_us,\n"
+        "    };\n\n"
         "    if prev_present_end != 0 {\n"
         "        let gap_us = frame.frame_gap_us(freq);\n"
         "        let pre_us = frame.pre_submit_gap_us(freq);\n"
@@ -440,10 +509,18 @@ def flight_timing(text):
         "        if pre_us > PRE_SUBMIT_TRIGGER_US {\n"
         "            PRE_SUBMIT_OVER_20MS.fetch_add(1, Ordering::Relaxed);\n"
         "        }\n"
-        "    }",
+        "    }\n\n"
+        "    if enabled() {\n"
+        "        RING.push(&frame);\n"
+        "        maybe_dispatch_dump(&RING, &frame, freq);\n"
+        "    }"
+    )
+    new_block = (
+        "    let first_submit_begin = take_before_now(&ACTIVE.first_submit_begin);\n"
+        "    let present_call = take_before_now(&ACTIVE.present_call);\n"
+        "    LAST_CPU_TICKS.store(cpu_delta_ticks(prev_present_end, present_call), Ordering::Relaxed);\n\n"
         "    if prev_present_end != 0 {\n"
-        "        // Keep the per-present path in raw QPC ticks. Convert to microseconds\n"
-        "        // only when telemetry is read, not on every rendered frame.\n"
+        "        // Keep always-on hitch telemetry in raw QPC ticks; convert only on read.\n"
         "        let gap_ticks = now.saturating_sub(prev_present_end);\n"
         "        let pre_ticks = first_submit_begin.saturating_sub(prev_present_end);\n"
         "        MAX_FRAME_GAP_TICKS.fetch_max(gap_ticks, Ordering::Relaxed);\n"
@@ -458,7 +535,40 @@ def flight_timing(text):
         "        if pre_ticks >= pre_threshold {\n"
         "            PRE_SUBMIT_OVER_20MS.fetch_add(1, Ordering::Relaxed);\n"
         "        }\n"
-        "    }")
+        "    }\n\n"
+        "    // Detailed per-frame collection is strictly opt-in. The always-on\n"
+        "    // CPU and hitch telemetry above does not depend on the flight recorder.\n"
+        "    if recorder_enabled {\n"
+        "        let phases_begin = take_before_now(&ACTIVE.phases_begin);\n"
+        "        let first_subrender_task = take_before_now(&ACTIVE.first_subrender_task);\n"
+        "        let last_submit_end = ACTIVE.last_submit_end.swap(0, Ordering::Relaxed);\n"
+        "        let bink_us = ACTIVE.bink_us.swap(0, Ordering::Relaxed);\n"
+        "        let tex_drain_us = ACTIVE.tex_drain_us.swap(0, Ordering::Relaxed);\n"
+        "        let submits = ACTIVE.submits.swap(0, Ordering::Relaxed);\n"
+        "        let max_submit_us = ACTIVE.max_submit_us.swap(0, Ordering::Relaxed);\n"
+        "        let frame = FlightFrame {\n"
+        "            present_id,\n"
+        "            prev_present_end,\n"
+        "            phases_begin,\n"
+        "            first_subrender_task,\n"
+        "            first_submit_begin,\n"
+        "            last_submit_end,\n"
+        "            present_call,\n"
+        "            present_end: now,\n"
+        "            pso_wait_us,\n"
+        "            bink_us,\n"
+        "            tex_drain_us,\n"
+        "            rt_compact_count,\n"
+        "            draws: draws.min(u64::from(u32::MAX)) as u32,\n"
+        "            fg_state,\n"
+        "            submits,\n"
+        "            max_submit_us,\n"
+        "        };\n"
+        "        RING.push(&frame);\n"
+        "        maybe_dispatch_dump(&RING, &frame, freq);\n"
+        "    }"
+    )
+    text = once(text, old_block, new_block)
     text = once(text,
         "pub fn driving_counts() -> [u64; 5] {\n"
         "    [\n"
