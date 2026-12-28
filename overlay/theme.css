@@ -202,3 +202,6 @@
 input.switch:checked::before { background:#211a0e; }
 .seg.vs-engines>button[aria-pressed=true] small,
 .seg.vs-engines>button[data-highlight] small { color:#ffd18b; opacity:1; }
+
+/* Page content is immediately available when navigation completes. */
+#main .page { animation:none!important; }

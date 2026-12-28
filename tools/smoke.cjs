@@ -61,6 +61,10 @@ async function main() {
       const content = page.locator(destination === 'play' ? '#main .vs-home' : '#main .g-inner');
       await content.waitFor({ timeout: 30000 });
       assert.ok((await content.innerText()).trim().length > 0, destination + ' is empty');
+      await page.waitForFunction(() => {
+        const page = document.querySelector('#main .page');
+        return page && getComputedStyle(page).opacity === '1' && page.getBoundingClientRect().height > 0;
+      }, null, { timeout: 10000 });
       const navBox = await page.locator('#nav').boundingBox();
       const paneBox = await page.locator('#pane').boundingBox();
       assert.ok(navBox && paneBox && paneBox.y >= navBox.y + navBox.height - 1,
