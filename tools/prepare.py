@@ -662,6 +662,78 @@ mod lb_qpc_tests {
 }
 '''
 
+
+def adaptive_deferred_lists(text):
+    """Use the upstream frame-time A/B controller by default; explicit OFF remains available."""
+    old = '''        match asked.map(|v| v.trim().to_ascii_lowercase()).as_deref() {
+            Some("1" | "on" | "true" | "yes") => Self::On,
+            Some("auto") => Self::Auto,
+            _ => Self::Off,
+        }'''
+    new = '''        match asked.map(|v| v.trim().to_ascii_lowercase()).as_deref() {
+            None => Self::Auto,
+            Some("1" | "on" | "true" | "yes") => Self::On,
+            Some("auto") => Self::Auto,
+            _ => Self::Off,
+        }'''
+    text = once(text, old, new)
+    text = once(text, "default OFF).", "default auto).")
+    old_test = '''        for off in [None, Some(""), Some("0"), Some("off"), Some("OFF"), Some("false"), Some("no"), Some("bogus")] {
+            assert_eq!(DeferMode::parse(off), DeferMode::Off, "{off:?}");
+        }'''
+    new_test = '''        assert_eq!(DeferMode::parse(None), DeferMode::Auto);
+        for off in [Some(""), Some("0"), Some("off"), Some("OFF"), Some("false"), Some("no"), Some("bogus")] {
+            assert_eq!(DeferMode::parse(off), DeferMode::Off, "{off:?}");
+        }'''
+    return once(text, old_test, new_test)
+
+
+def enable_copy_batch_and_budget_guards(text):
+    """Enable narrow copy-barrier coalescing and budget-aware slab growth; retain opt-outs."""
+    text = once(
+        text,
+        '''    env_bool_default_off(
+        &ON,
+        "SUSPECT_COPY_BATCH_BARRIERS",''',
+        '''    env_bool_default_on(
+        &ON,
+        "SUSPECT_COPY_BATCH_BARRIERS",'''
+    )
+    text = once(
+        text,
+        "env_bool_default_off(&ON, OWNED_SLAB_BUDGET,",
+        "env_bool_default_on(&ON, OWNED_SLAB_BUDGET,"
+    )
+    text = once(
+        text,
+        'name: "SUSPECT_COPY_BATCH_BARRIERS", label: "collapsed copy-after batch barriers", default_on: false',
+        'name: "SUSPECT_COPY_BATCH_BARRIERS", label: "collapsed copy-after batch barriers", default_on: true'
+    )
+    text = once(
+        text,
+        'name: OWNED_SLAB_BUDGET, label: "gate owned slab growth on the card budget", default_on: false',
+        'name: OWNED_SLAB_BUDGET, label: "gate owned slab growth on the card budget", default_on: true'
+    )
+    text = once(
+        text,
+        '            ("SUSPECT_COPY_BATCH_BARRIERS", super::copy_batch_barriers),\n',
+        ''
+    )
+    text = once(
+        text,
+        '            (super::OWNED_SLAB_BUDGET, super::owned_slab_budget),\n',
+        ''
+    )
+    text = once(
+        text,
+        '            (super::BATCH_REMAKE, super::batch_remake as fn() -> bool),',
+        '''            ("SUSPECT_COPY_BATCH_BARRIERS", super::copy_batch_barriers as fn() -> bool),
+            (super::OWNED_SLAB_BUDGET, super::owned_slab_budget),
+            (super::BATCH_REMAKE, super::batch_remake as fn() -> bool),'''
+    )
+    return text
+
+
 def plan():
     head = subprocess.check_output(["git", "-C", str(UP), "rev-parse", "HEAD"], text=True).strip()
     if head != PIN:
@@ -739,6 +811,10 @@ def plan():
     out[logo] = ingame_brand(original(logo)).encode()
     paint = "engine/crates/suspect-ingame-ui/src/paint.rs"
     out[paint] = ingame_labels(original(paint)).encode()
+    thin_lists = "engine/crates/suspect-gpu/src/list/thin.rs"
+    out[thin_lists] = adaptive_deferred_lists(original(thin_lists)).encode()
+    perf_flags = "engine/crates/suspect-gpu/src/perf_flags.rs"
+    out[perf_flags] = enable_copy_batch_and_budget_guards(original(perf_flags)).encode()
     flight = "engine/crates/suspect-core/src/flight.rs"
     out[flight] = flight_timing(original(flight)).encode()
     build_script = "scripts/build-engine.ps1"
