@@ -335,6 +335,8 @@ def plan():
     preview_path = "launcher/ui-preview/pages.test.mjs"
     preview = original(preview_path)
     preview = once(preview, "same.words.v_news_both[0]", "same.words.v_news_engine[0]")
+    preview = once(preview, "const NAMES = ['SUSPECT NATIVE', 'SUSPECT CLASSIC'];",
+                   "const NAMES = ['SUSPECT NATIVE', 'LARPINGBEER CLASSIC'];")
     out[preview_path] = preview.encode()
     acl_path = "launcher/src-tauri/src/uiacl.rs"
     out[acl_path] = extend_uiacl(original(acl_path)).encode()
