@@ -37,6 +37,14 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Default settings tests failed' }
           cargo test --locked --lib carry::tests::
           if ($LASTEXITCODE -ne 0) { throw 'First-run settings tests failed' }
+          cargo test --locked --lib tools::snapshots::tests::
+          if ($LASTEXITCODE -ne 0) { throw 'Snapshot tests failed' }
+          cargo test --locked --lib mods::add::tests::
+          if ($LASTEXITCODE -ne 0) { throw 'Archive and mod tests failed' }
+          cargo test --locked --lib update::tests::should_take_only_a_fresh_manifest_signed_by_our_key -- --exact
+          if ($LASTEXITCODE -ne 0) { throw 'Signed manifest test failed' }
+          cargo test --locked --lib component_runtime::tests:: -- --test-threads=1
+          if ($LASTEXITCODE -ne 0) { throw 'Runtime integrity tests failed' }
   classic-palette:
     if: contains(github.event.head_commit.message, '[audit-windows]')
     runs-on: windows-latest
@@ -65,3 +73,9 @@ jobs:
           $code = $LASTEXITCODE
           $output | Out-Host
           if ($code -ne 0 -or !($output -match '1 passed')) { throw 'Palette test did not pass' }
+      - name: Test Classic signature rendering
+        working-directory: vendor/suspect/engine
+        shell: pwsh
+        run: |
+          cargo test --locked -p suspect-gpu --lib overlay::suspect::scene::tests::the_signature_is_the_marks_colour_inside_its_own_area_and_nothing_else_changes -- --exact
+          if ($LASTEXITCODE -ne 0) { throw 'Signature rendering test failed' }

@@ -228,6 +228,50 @@ def game_metadata(out):
     out["launcher/src-tauri/src/game_manifest.rs"] = (OVERLAY / "game_manifest.rs").read_bytes()
 
 
+def ingame_brand(text):
+    # Preserve the renderer API while replacing the upstream mark with the
+    # three-bar LarpingBeer symbol shared by the launcher.
+    constants = '''pub const INK: Rgba = Rgba::hex(0xFFBA52);
+pub const SILVER: [Rgba; 3] = [Rgba::hex(0xFFCA76), INK, Rgba::hex(0xE3982C)];
+pub const WIDE: f32 = 32.0;
+pub const HIGH: f32 = 32.0;
+const BAR_A: [(f32, f32); 4] = [(4.0, 5.0), (10.0, 5.0), (10.0, 27.0), (4.0, 27.0)];
+const BAR_B: [(f32, f32); 4] = [(13.0, 5.0), (19.0, 5.0), (19.0, 27.0), (13.0, 27.0)];
+const BAR_C: [(f32, f32); 4] = [(22.0, 5.0), (28.0, 5.0), (28.0, 27.0), (22.0, 27.0)];
+pub const OUTLINES: [&[(f32, f32)]; 3] = [&BAR_A, &BAR_B, &BAR_C];
+
+'''
+    text = substitute(text, r"^/// Cold white:.*?(?=^/// The most pixels a row may have\.)", constants)
+    tests = '''#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn bars_are_inside_the_mark_and_separated() {
+        assert_eq!(OUTLINES.len(), 3);
+        let mut previous = 0.0;
+        for outline in OUTLINES {
+            let left = outline.iter().map(|p| p.0).fold(f32::INFINITY, f32::min);
+            let right = outline.iter().map(|p| p.0).fold(0.0, f32::max);
+            assert!(left > previous && right <= WIDE);
+            for &(x, y) in outline {
+                assert!((0.0..=WIDE).contains(&x) && (0.0..=HIGH).contains(&y));
+            }
+            previous = right;
+        }
+        assert_eq!(along(SILVER, 0.0), SILVER[0]);
+        assert_eq!(along(SILVER, 1.0), SILVER[2]);
+    }
+}
+'''
+    return substitute(text, r"^#\[cfg\(test\)\]\nmod tests \{.*\Z", tests)
+
+
+def ingame_labels(text):
+    text = once(text, '"SUSPECT SETTINGS"', '"LARPINGBEER / CONTROL"')
+    return once(text, '        None => "Graphics",', '        None => v.tab.short_label(),')
+
+
 def plan():
     head = subprocess.check_output(["git", "-C", str(UP), "rev-parse", "HEAD"], text=True).strip()
     if head != PIN:
@@ -292,6 +336,10 @@ def plan():
     gpu = "engine/crates/suspect-gpu/src/overlay/suspect/theme.rs"
     out[shared] = shared_theme(original(shared)).encode()
     out[gpu] = gpu_theme(original(gpu)).encode()
+    logo = "engine/crates/suspect-ingame-ui/src/logo.rs"
+    out[logo] = ingame_brand(original(logo)).encode()
+    paint = "engine/crates/suspect-ingame-ui/src/paint.rs"
+    out[paint] = ingame_labels(original(paint)).encode()
     game_metadata(out)
     return out
 

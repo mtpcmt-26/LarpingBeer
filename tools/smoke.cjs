@@ -2,6 +2,8 @@
 // Exercise the real Windows WebView2 launcher without selecting or launching a game.
 'use strict';
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
 const { chromium } = require(process.env.LB_PLAYWRIGHT);
 
 async function main() {
@@ -19,7 +21,6 @@ async function main() {
       if (!page) await new Promise(resolve => setTimeout(resolve, 500));
     }
     assert.ok(page, 'Launcher WebView did not appear');
-    console.log('WebView URL', page.url());
     const errors = [];
     page.on('pageerror', error => errors.push(String(error)));
     try { await page.waitForSelector('#nav .lb-navigation', { timeout: 45000 }); }
@@ -29,19 +30,42 @@ async function main() {
     }
     assert.match(await page.locator('.vs-mark').innerText(), /LarpingBeer/);
     await page.waitForSelector('#main .vs-home', { timeout: 30000 });
-    for (const destination of ['settings', 'versions', 'diag', 'play']) {
-      const link = page.locator('#nav [data-page="' + destination + '"]');
-      assert.equal(await link.count(), 1, destination + ' is missing');
+
+    async function evidence(name) {
+      if (!process.env.LB_SMOKE_ARTIFACTS) return;
+      fs.mkdirSync(process.env.LB_SMOKE_ARTIFACTS, { recursive: true });
+      await page.screenshot({ path: path.join(process.env.LB_SMOKE_ARTIFACTS, name + '.png') });
+    }
+    async function transition(button) {
       const previous = await page.locator('#main .page').elementHandle();
-      await link.click({ timeout: 30000 });
+      assert.ok(previous, 'Current page is missing');
+      await button.click({ timeout: 30000 });
       await page.waitForFunction(old => !old.isConnected, previous, { timeout: 45000 });
+      await previous.dispose();
+    }
+    await evidence('play');
+    for (const [section, destination] of [
+      ['nav_settings', 'settings'], ['nav_settings', 'controls'],
+      ['more_library', 'versions'], ['more_tools', 'diag'],
+      ['more_tools', 'pc'], ['nav_play', 'play']
+    ]) {
+      const group = page.locator('#nav [data-section="' + section + '"]');
+      assert.equal(await group.count(), 1, section + ' is missing');
+      if (await group.getAttribute('aria-pressed') !== 'true') await transition(group);
+      const link = page.locator('#nav [data-page="' + destination + '"]');
+      await link.waitFor({ timeout: 30000 });
+      if (await link.getAttribute('aria-current') !== 'page') await transition(link);
       await page.waitForFunction(p => document.documentElement.dataset.vsPage === p,
         destination, { timeout: 30000 });
       assert.equal(await link.getAttribute('aria-current'), 'page');
       const content = page.locator(destination === 'play' ? '#main .vs-home' : '#main .g-inner');
-      assert.equal(await content.count(), 1, destination + ' did not render');
+      await content.waitFor({ timeout: 30000 });
       assert.ok((await content.innerText()).trim().length > 0, destination + ' is empty');
-      await previous.dispose();
+      const navBox = await page.locator('#nav').boundingBox();
+      const paneBox = await page.locator('#pane').boundingBox();
+      assert.ok(navBox && paneBox && paneBox.y >= navBox.y + navBox.height - 1,
+        'Navigation overlaps the content pane');
+      if (destination === 'settings' || destination === 'versions') await evidence(destination);
       console.log('Rendered', destination);
     }
     assert.deepEqual(errors, [], 'Unexpected frontend exceptions');

@@ -7,6 +7,7 @@ if ($env:GITHUB_ACTIONS -ne 'true' -or $env:RUNNER_ENVIRONMENT -ne 'github-hoste
 $deps = Join-Path $env:RUNNER_TEMP 'lb-smoke-deps'
 npm install --prefix $deps --no-save --ignore-scripts playwright-core@1.55.0
 if ($LASTEXITCODE -ne 0) { throw 'Dependency installation failed' }
+$env:LB_SMOKE_ARTIFACTS = Join-Path $env:RUNNER_TEMP 'lb-ui-evidence'
 $env:LB_PLAYWRIGHT = Join-Path $deps 'node_modules/playwright-core'
 $env:LARPINGBEER_HOME = Join-Path $env:RUNNER_TEMP 'lb-smoke-home'
 $env:WEBVIEW2_USER_DATA_FOLDER = Join-Path $env:RUNNER_TEMP 'lb-webview'

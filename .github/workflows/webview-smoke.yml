@@ -31,3 +31,10 @@ jobs:
       - name: Exercise the launcher in WebView2
         shell: pwsh
         run: ./tools/run-smoke.ps1
+      - name: Upload interface evidence
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: larpingbeer-interface-smoke
+          path: ${{ runner.temp }}/lb-ui-evidence/
+          if-no-files-found: error

@@ -40,6 +40,27 @@ class PreparationTests(unittest.TestCase):
         self.assertIn('lb-navigation.js', result)
         self.assertIn('lb-stage.js', result)
 
+    def test_ingame_brand_replaces_mark_and_tests(self):
+        source = ("/// Cold white: old mark\n"
+                  "old constants\n"
+                  "/// The most pixels a row may have.\n"
+                  "fn draw() {}\n"
+                  "#[cfg(test)]\nmod tests { old }\n")
+        result = prepare.ingame_brand(source)
+        self.assertIn("BAR_A", result)
+        self.assertIn("bars_are_inside_the_mark_and_separated", result)
+        self.assertIn("fn draw()", result)
+        self.assertNotIn("old constants", result)
+        with self.assertRaises(ValueError):
+            prepare.ingame_brand("unexpected")
+
+    def test_ingame_labels_require_known_source(self):
+        result = prepare.ingame_labels('"SUSPECT SETTINGS"\n        None => "Graphics",')
+        self.assertIn('"LARPINGBEER / CONTROL"', result)
+        self.assertIn("v.tab.short_label()", result)
+        with self.assertRaises(ValueError):
+            prepare.ingame_labels("unexpected")
+
     def test_rgb(self):
         self.assertEqual(prepare.rgb("FFBA52"), "[0xFF, 0xBA, 0x52]")
 
