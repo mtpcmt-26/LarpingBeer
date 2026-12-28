@@ -677,7 +677,9 @@ def adaptive_deferred_lists(text):
             _ => Self::Off,
         }'''
     text = once(text, old, new)
-    text = once(text, "default OFF).", "default auto).")
+    if "default OFF)." not in text:
+        raise ValueError("Missing deferred-list default documentation")
+    text = text.replace("default OFF).", "default auto).")
     old_test = '''        for off in [None, Some(""), Some("0"), Some("off"), Some("OFF"), Some("false"), Some("no"), Some("bogus")] {
             assert_eq!(DeferMode::parse(off), DeferMode::Off, "{off:?}");
         }'''
