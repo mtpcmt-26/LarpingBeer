@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 300" role="img" aria-labelledby="title desc">
+  <title id="title">LarpingBeer</title>
+  <desc id="desc">Amber three-bar mark and LarpingBeer wordmark on a dark background.</desc>
+  <defs>
+    <linearGradient id="bg" x2="1" y2="1">
+      <stop stop-color="#111210"/>
+      <stop offset="1" stop-color="#292c25"/>
+    </linearGradient>
+    <linearGradient id="gold" x2="0" y2="1">
+      <stop stop-color="#ffd18b"/>
+      <stop offset="1" stop-color="#e3982c"/>
+    </linearGradient>
+    <pattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse">
+      <path d="M40 0H0V40" fill="none" stroke="#ffba52" stroke-opacity=".09"/>
+    </pattern>
+  </defs>
+  <rect width="1200" height="300" rx="20" fill="url(#bg)"/>
+  <rect width="1200" height="300" rx="20" fill="url(#grid)"/>
+  <path d="M830 0h370v300H940z" fill="#ffba52" opacity=".045"/>
+  <path d="M1005 0h34l-110 300h-34zm60 0h10l-110 300h-10z" fill="#ffba52" opacity=".17"/>
+  <path d="M0 279h1200" stroke="#ffba52" stroke-opacity=".25"/>
+  <g transform="translate(116 76)">
+    <rect width="148" height="148" rx="24" fill="#20211c" stroke="#76684f"/>
+    <path d="M30 35h22v78H30zm33 0h22v78H63zm33 0h22v78H96z" fill="url(#gold)"/>
+  </g>
+  <text x="299" y="151" fill="#f4f1e8" font-family="Segoe UI,Arial,sans-serif" font-size="72" font-weight="700" letter-spacing="-3">LarpingBeer</text>
+  <text x="303" y="192" fill="#ffba52" font-family="Segoe UI,Arial,sans-serif" font-size="17" font-weight="600" letter-spacing="3">WINDOWS LAUNCHER · CLASSIC</text>
+</svg>
