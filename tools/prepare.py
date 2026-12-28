@@ -178,6 +178,40 @@ def extend_uiacl(text):
                 '("lb-stage.js", include_str!("../../ui/lb-stage.js"))];')
 
 
+def game_metadata(out):
+    cargo_path = "launcher/src-tauri/Cargo.toml"
+    cargo = once(original(cargo_path), 'serde_json = "1"\n', 'serde_json = "1"\nquick-xml = "=0.42.0"\n')
+    out[cargo_path] = cargo.encode()
+    lock_path = "launcher/src-tauri/Cargo.lock"
+    lock = once(original(lock_path), 'name = "victory-suspect-launcher"\nversion = "3.0.1"\ndependencies = [\n',
+                'name = "victory-suspect-launcher"\nversion = "3.0.1"\ndependencies = [\n "quick-xml",\n')
+    out[lock_path] = lock.encode()
+    lib_path = "launcher/src-tauri/src/lib.rs"
+    out[lib_path] = once(out[lib_path].decode(), "mod checks;", "mod checks;\nmod game_manifest;").encode()
+    checks_path = "launcher/src-tauri/src/checks.rs"
+    checks = once(original(checks_path), "    if crate::home::game_folder_ok(dir) {", """    if crate::home::game_folder_ok(dir) {
+        if !crate::game_manifest::executable_is_x64(dir) {
+            say("game_exe_format", "warn", none());
+        }
+        if dir.join("MicrosoftGame.Config").is_file() {
+            match crate::game_manifest::read_version(dir) {
+                Some(v) if v != crate::game_manifest::EXPECTED_VERSION => {
+                    say("game_manifest", "warn", format!("{}.{}.{}.{}", v[0], v[1], v[2], v[3]));
+                }
+                None => say("game_manifest_unknown", "warn", none()),
+                _ => {}
+            }
+        }""")
+    out[checks_path] = checks.encode()
+    words_path = "launcher/ui/i18n.js"
+    words = once(original(words_path), "  c_game_build:", """  c_game_exe_format: ['The game executable could not be verified as an x64 Windows executable.', 'No se pudo verificar que el ejecutable sea un programa Windows x64.'],
+  c_game_manifest: ['The manifest reports version {0}. This engine targets 1.0.2.1.', 'El manifiesto indica la versión {0}. Este motor está diseñado para 1.0.2.1.'],
+  c_game_manifest_unknown: ['The game manifest version could not be read.', 'No se pudo leer la versión del manifiesto del juego.'],
+  c_game_build:""")
+    out[words_path] = words.encode()
+    out["launcher/src-tauri/src/game_manifest.rs"] = (OVERLAY / "game_manifest.rs").read_bytes()
+
+
 def plan():
     head = subprocess.check_output(["git", "-C", str(UP), "rev-parse", "HEAD"], text=True).strip()
     if head != PIN:
@@ -242,6 +276,7 @@ def plan():
     gpu = "engine/crates/suspect-gpu/src/overlay/suspect/theme.rs"
     out[shared] = shared_theme(original(shared)).encode()
     out[gpu] = gpu_theme(original(gpu)).encode()
+    game_metadata(out)
     return out
 
 

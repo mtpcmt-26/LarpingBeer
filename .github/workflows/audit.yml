@@ -27,7 +27,12 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Preparation failed' }
       - name: Test launcher permission guards
         working-directory: vendor/suspect/launcher/src-tauri
-        run: 'cargo test --locked --lib uiacl::'
+        shell: pwsh
+        run: |
+          cargo test --locked --lib uiacl::
+          if ($LASTEXITCODE -ne 0) { throw 'Permission tests failed' }
+          cargo test --locked --lib game_manifest::
+          if ($LASTEXITCODE -ne 0) { throw 'Game metadata tests failed' }
   classic-palette:
     if: contains(github.event.head_commit.message, '[audit-windows]')
     runs-on: windows-latest
