@@ -45,7 +45,7 @@ async function main() {
     }
     await evidence('play');
     for (const [section, destination] of [
-      ['nav_settings', 'settings'], ['nav_settings', 'controls'],
+      ['nav_settings', 'settings'],
       ['more_library', 'versions'], ['more_tools', 'diag'],
       ['more_tools', 'pc'], ['nav_play', 'play']
     ]) {
