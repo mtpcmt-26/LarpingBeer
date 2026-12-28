@@ -178,6 +178,21 @@ def extend_uiacl(text):
                 '("lb-stage.js", include_str!("../../ui/lb-stage.js"))];')
 
 
+
+def manifest_diagnostic(text):
+    old = '''                None => say("game_manifest_unknown", "warn", none()),
+                _ => {}
+            }
+        }'''
+    new = '''                None => say("game_manifest_unknown", "warn", none()),
+                _ => {}
+            }
+        } else {
+            // A missing manifest is unverifiable, not implicitly compatible.
+            say("game_manifest_unknown", "warn", none());
+        }'''
+    return once(text, old, new)
+
 def game_metadata(out):
     cargo_path = "launcher/src-tauri/Cargo.toml"
     cargo = once(original(cargo_path), 'serde_json = "1"\n', 'serde_json = "1"\nquick-xml = "=0.42.0"\n')
@@ -218,6 +233,7 @@ def game_metadata(out):
                 _ => {}
             }
         }""")
+    checks = manifest_diagnostic(checks)
     out[checks_path] = checks.encode()
     words_path = "launcher/ui/i18n.js"
     words = once(original(words_path), "  c_game_build:", """  c_game_exe_format: ['The game executable could not be verified as an x64 Windows executable.', 'No se pudo verificar que el ejecutable sea un programa Windows x64.'],
@@ -246,6 +262,31 @@ pub const OUTLINES: [&[(f32, f32)]; 3] = [&BAR_A, &BAR_B, &BAR_C];
 mod tests {
     use super::*;
 
+    fn area(outline: &[(f32, f32)]) -> f32 {
+        let twice: f32 = (0..outline.len()).map(|i| {
+            let ((x0, y0), (x1, y1)) = (outline[i], outline[(i + 1) % outline.len()]);
+            x0 * y1 - x1 * y0
+        }).sum();
+        twice.abs() * 0.5
+    }
+
+    #[test]
+    fn rasterized_rows_cover_the_area_of_each_bar() {
+        for outline in OUTLINES {
+            let (scale, mut sum) = (2.0, 0.0);
+            for line in 0..(HIGH * scale).ceil() as usize {
+                let mut row = [0.0f32; MOST];
+                for k in 0..LINES {
+                    let y = (line as f32 + (k as f32 + 0.5) / LINES as f32) / scale;
+                    spans(outline, y, |a, b| cover(&mut row, a * scale, b * scale, 1.0 / LINES as f32));
+                }
+                assert!(row.iter().all(|&c| c <= 1.001));
+                sum += row.iter().sum::<f32>() / (scale * scale);
+            }
+            assert!((sum - area(outline)).abs() < area(outline) * 0.01);
+        }
+    }
+
     #[test]
     fn bars_are_inside_the_mark_and_separated() {
         assert_eq!(OUTLINES.len(), 3);
@@ -260,7 +301,16 @@ mod tests {
             previous = right;
         }
         assert_eq!(along(SILVER, 0.0), SILVER[0]);
+        assert_eq!(along(SILVER, 0.5), SILVER[1]);
         assert_eq!(along(SILVER, 1.0), SILVER[2]);
+    }
+
+    #[test]
+    fn bar_geometry_matches_the_three_bar_mark() {
+        assert_eq!((WIDE, HIGH), (32.0, 32.0));
+        for outline in OUTLINES {
+            assert!((area(outline) - 132.0).abs() < 0.01);
+        }
     }
 }
 '''
