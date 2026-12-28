@@ -37,7 +37,7 @@ The inspected manifest reported version 1.0.2.1 and named `game_scarlett_master.
 
 A bounded review of the executable's standard import names found several Xbox-specific libraries absent from the game root and Windows system directory. Runtime resolution may involve other locations or the engine. This inspection cannot establish that the game will run. No game executable or installed third-party engine was launched. The full game asset set was not hashed or validated.
 
-LarpingBeer now checks the manifest version and x64 executable header read-only. A mismatch produces a warning. Header and version matches do not prove compatibility.
+LarpingBeer now checks the manifest version and x64 executable header read-only. A mismatch produces a warning; a missing, unreadable or malformed manifest is explicitly reported as unverifiable instead of silently skipping the version check. Header and version matches do not prove compatibility.
 
 ## First-run performance defaults
 
