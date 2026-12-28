@@ -72,6 +72,17 @@ class PreparationTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             prepare.flight_timing("unexpected")
 
+    def test_missing_game_manifest_is_reported_as_unverified(self):
+        source = '''                None => say("game_manifest_unknown", "warn", none()),
+                _ => {}
+            }
+        }'''
+        result = prepare.manifest_diagnostic(source)
+        self.assertIn("else {", result)
+        self.assertIn('say("game_manifest_unknown", "warn", none());', result)
+        with self.assertRaises(ValueError):
+            prepare.manifest_diagnostic("no manifest check here")
+
     def test_rgb(self):
         self.assertEqual(prepare.rgb("FFBA52"), "[0xFF, 0xBA, 0x52]")
 
