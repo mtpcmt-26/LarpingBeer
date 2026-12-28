@@ -1,0 +1,38 @@
+name: Interleaved timestamp validation
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  compare:
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[bench-qpc]')
+    runs-on: windows-latest
+    timeout-minutes: 45
+    env:
+      RUSTUP_TOOLCHAIN: 1.98.1
+      CARGO_PROFILE_RELEASE_DEBUG: 0
+      CARGO_BUILD_JOBS: 2
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          submodules: true
+          persist-credentials: false
+      - name: Prepare and install toolchain
+        shell: pwsh
+        run: |
+          rustup toolchain install 1.98.1 --profile minimal
+          if ($LASTEXITCODE -ne 0) { throw 'Rust installation failed' }
+          python -B tools/prepare.py
+          if ($LASTEXITCODE -ne 0) { throw 'Preparation failed' }
+          New-Item -ItemType Directory -Force ./vendor/suspect/engine/crates/suspect-core/tests | Out-Null
+          Copy-Item -LiteralPath ./bench/lb_qpc_compare.rs -Destination ./vendor/suspect/engine/crates/suspect-core/tests/lb_qpc_compare.rs
+      - name: Compare reference and candidate in one process
+        working-directory: vendor/suspect/engine
+        shell: pwsh
+        run: |
+          cargo test --release --locked -p suspect-core --lib lb_qpc_tests::
+          if ($LASTEXITCODE -ne 0) { throw 'Equivalence tests failed' }
+          cargo test --release --locked -p suspect-core --test lb_qpc_compare -- --ignored --nocapture --test-threads=1
+          if ($LASTEXITCODE -ne 0) { throw 'Interleaved benchmark failed' }
