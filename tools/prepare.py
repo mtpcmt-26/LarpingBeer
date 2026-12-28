@@ -736,6 +736,10 @@ def plan():
     out[paint] = ingame_labels(original(paint)).encode()
     flight = "engine/crates/suspect-core/src/flight.rs"
     out[flight] = flight_timing(original(flight)).encode()
+    build_script = "scripts/build-engine.ps1"
+    build = once(original(build_script), "[ValidateSet('dist', 'release')][string]$CargoProfile = 'dist',",
+                 "[ValidateSet('dist', 'release', 'release-znver5')][string]$CargoProfile = 'dist',")
+    out[build_script] = build.encode()
     game_metadata(out)
     return out
 
