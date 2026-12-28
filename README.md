@@ -64,7 +64,8 @@ frame cap is unlimited. Existing settings are preserved. VSync off can cause
 tearing. Actual frame rate depends on hardware and scene complexity.
 
 Game launch, in-game appearance and 120 FPS have not been verified. No
-performance advantage over VODKA or Suspect has been measured.
+end-to-end game performance advantage over VODKA or Suspect has been measured.
+The [CPU benchmark](docs/PERFORMANCE.md) measures a narrower timestamp conversion improvement.
 
 ## Verification
 
