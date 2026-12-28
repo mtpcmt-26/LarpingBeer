@@ -25,8 +25,8 @@ Fresh RTX setup now reads the primary display mode already collected by the
 launcher and selects the largest supported 16:9 output that fits within it:
 720p-class displays receive 1280×720, 1080p receives 1920×1080, 1440p
 receives 2560×1440, and 4K receives 3840×2160. Wider displays use the largest
-supported 16:9 mode that fits their height. Unknown or undersized modes use
-the conservative 1280×720 fallback. Existing settings are not overwritten.
+supported 16:9 mode that fits their height. If no supported mode fits an unknown or undersized display, the engine's
+own default is left untouched. Existing settings are not overwritten.
 The selector has unit coverage for common modes and ultrawide displays. This
 is a usability/compatibility improvement, not a rendering-performance claim.
 
