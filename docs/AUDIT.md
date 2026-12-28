@@ -56,3 +56,17 @@ passed snapshot, archive, runtime, signature and permission checks.
 The [WebView smoke run](https://github.com/mtpcmt-26/LarpingBeer/actions/runs/52374150659)
 passed navigation and captured hosted screenshots after fixing active-page
 state. These checks do not verify gameplay or GPU performance.
+
+## Runtime and final Windows verification
+
+The [Windows build](https://github.com/mtpcmt-26/LarpingBeer/actions/runs/52390382146)
+passed the launcher and Classic builds, UI tests and artifact checksum verification.
+The [WebView smoke test](https://github.com/mtpcmt-26/LarpingBeer/actions/runs/52393830210)
+passed navigation and page visibility checks without starting a game.
+The [regression suite](https://github.com/mtpcmt-26/LarpingBeer/actions/runs/52383152162)
+passed on the runtime change. The [interleaved benchmark](https://github.com/mtpcmt-26/LarpingBeer/actions/runs/52382370013)
+measured the exact 10 MHz timestamp fast path. See [performance evidence](PERFORMANCE.md)
+for results and limitations, including the unresolved memory measurement.
+
+[Runtime architecture](RUNTIME.md) describes how the pinned Suspect launcher,
+Classic engine, host compatibility and graphics components interact.
