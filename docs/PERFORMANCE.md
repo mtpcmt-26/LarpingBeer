@@ -67,6 +67,21 @@ time was 15.62 ms for both. Peak working set was unavailable in that run.
 The difference in startup requires repeat measurement before attributing it
 to a code change. The next candidate uses a 10 MHz timestamp fast path.
 
+## CPU-specialized builds
+
+The Windows development package now contains the universal x86-64-v3 engine
+and a separate Zen 5 build compiled with `target-cpu=znver5`, Fat LTO and
+one codegen unit. The pinned runtime launcher already detects Zen 5 feature
+support and selects `bin/victory-suspect-znver5.exe`; the universal binary
+remains available as the fallback and for other processors. The specialized
+binary is never selected solely from a user-supplied CPU name without the
+runtime feature check.
+
+This can improve CPU-bound work on compatible Zen 5 processors, but the
+magnitude is workload-dependent. The GitHub Windows runner does not represent
+a Ryzen 9800X3D, and the specialized binary is compile-validated only until
+it is benchmarked and run on Zen 5 hardware. No FPS uplift is claimed.
+
 ## Per-frame timing path
 
 The Classic overlay now keeps CPU, frame-gap and pre-submit durations in raw
