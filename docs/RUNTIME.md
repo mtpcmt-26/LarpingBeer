@@ -19,8 +19,9 @@ initialization and the game session.
 | In-game UI | Builds overlay frames and routes input | `engine/crates/suspect-ingame-ui` |
 
 The paths above are relative to the pinned [Suspect source](https://github.com/DKSus17/Suspect/tree/eb76851d91bfe86e76d40ff6b5d48f49f12894e4).
-The overlay currently changes presentation, initial settings and metadata
-checks. It preserves the inherited runtime algorithms. Native is a separate
+The overlay changes presentation, initial settings and metadata checks.
+It also adds an exact 10 MHz timestamp conversion fast path with the
+upstream wide-integer fallback. The remaining runtime algorithms are inherited. Native is a separate
 upstream engine and is outside the Classic source build.
 
 ## Constraints
