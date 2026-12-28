@@ -664,75 +664,28 @@ mod lb_qpc_tests {
 
 
 def adaptive_deferred_lists(text):
-    """Use the upstream frame-time A/B controller by default; explicit OFF remains available."""
-    old = '''        match asked.map(|v| v.trim().to_ascii_lowercase()).as_deref() {
-            Some("1" | "on" | "true" | "yes") => Self::On,
-            Some("auto") => Self::Auto,
-            _ => Self::Off,
-        }'''
-    new = '''        match asked.map(|v| v.trim().to_ascii_lowercase()).as_deref() {
-            None => Self::Auto,
-            Some("1" | "on" | "true" | "yes") => Self::On,
-            Some("auto") => Self::Auto,
-            _ => Self::Off,
-        }'''
-    text = once(text, old, new)
-    if "default OFF)." not in text:
-        raise ValueError("Missing deferred-list default documentation")
-    text = text.replace("default OFF).", "default auto).")
-    old_test = '''        for off in [None, Some(""), Some("0"), Some("off"), Some("OFF"), Some("false"), Some("no"), Some("bogus")] {
-            assert_eq!(DeferMode::parse(off), DeferMode::Off, "{off:?}");
-        }'''
-    new_test = '''        assert_eq!(DeferMode::parse(None), DeferMode::Auto);
-        for off in [Some(""), Some("0"), Some("off"), Some("OFF"), Some("false"), Some("no"), Some("bogus")] {
-            assert_eq!(DeferMode::parse(off), DeferMode::Off, "{off:?}");
-        }'''
-    return once(text, old_test, new_test)
+    """Preserve the upstream default: deferred MT command lists are not safe to enable blindly."""
+    required = [
+        'Some("1" | "on" | "true" | "yes") => Self::On,',
+        'Some("auto") => Self::Auto,',
+        '_ => Self::Off,',
+        "default OFF",
+    ]
+    if not all(item in text for item in required):
+        raise ValueError("Upstream deferred-list behavior changed; review before patching")
+    return text
 
 
 def enable_copy_batch_and_budget_guards(text):
-    """Enable narrow copy-barrier coalescing and budget-aware slab growth; retain opt-outs."""
-    text = once(
-        text,
-        '''    env_bool_default_off(
-        &ON,
-        "SUSPECT_COPY_BATCH_BARRIERS",''',
-        '''    env_bool_default_on(
-        &ON,
-        "SUSPECT_COPY_BATCH_BARRIERS",'''
-    )
-    text = once(
-        text,
-        "env_bool_default_off(&ON, OWNED_SLAB_BUDGET,",
-        "env_bool_default_on(&ON, OWNED_SLAB_BUDGET,"
-    )
-    text = once(
-        text,
-        'name: "SUSPECT_COPY_BATCH_BARRIERS", label: "collapsed copy-after batch barriers", default_on: false',
-        'name: "SUSPECT_COPY_BATCH_BARRIERS", label: "collapsed copy-after batch barriers", default_on: true'
-    )
-    text = once(
-        text,
-        'name: OWNED_SLAB_BUDGET, label: "gate owned slab growth on the card budget", default_on: false',
-        'name: OWNED_SLAB_BUDGET, label: "gate owned slab growth on the card budget", default_on: true'
-    )
-    text = once(
-        text,
-        '            ("SUSPECT_COPY_BATCH_BARRIERS", super::copy_batch_barriers),\n',
-        ''
-    )
-    text = once(
-        text,
-        '            (super::OWNED_SLAB_BUDGET, super::owned_slab_budget),\n',
-        ''
-    )
-    text = once(
-        text,
-        '            (super::BATCH_REMAKE, super::batch_remake as fn() -> bool),',
-        '''            ("SUSPECT_COPY_BATCH_BARRIERS", super::copy_batch_barriers as fn() -> bool),
-            (super::OWNED_SLAB_BUDGET, super::owned_slab_budget),
-            (super::BATCH_REMAKE, super::batch_remake as fn() -> bool),'''
-    )
+    """Keep unbenchmarked synchronization and slab-budget experiments opt-in."""
+    required = [
+        '"SUSPECT_COPY_BATCH_BARRIERS"',
+        "env_bool_default_off",
+        "OWNED_SLAB_BUDGET",
+        "default_on: false",
+    ]
+    if not all(item in text for item in required):
+        raise ValueError("Upstream copy-barrier or slab-budget defaults changed; review before patching")
     return text
 
 
