@@ -192,8 +192,8 @@ def plan():
         lib = disable_command(lib, name, args)
     lib = once(lib, "launcher_rename: program.as_deref().is_some_and(selfupdate::renamable),",
                "launcher_rename: false,")
-    lib = once(lib, "launcher_twin: program.as_deref().and_then(|own| selfupdate::twin(own, VERSION, &selfupdate::version_of))",
-               "launcher_twin: None")
+    lib = once(lib, "launcher_twin: program.as_deref().and_then(|own| selfupdate::twin(own, VERSION, &selfupdate::version_of))\n            .map(|(file, version)| Twin { name: file.file_name().unwrap_or_default().to_string_lossy().into_owned(), version }),",
+               "launcher_twin: None,")
     out[libpath] = lib.encode()
     homepath = "launcher/src-tauri/src/home.rs"
     home = once(original(homepath), 'pub const FOLDER: &str = "Suspect";',
