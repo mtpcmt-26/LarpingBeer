@@ -188,6 +188,22 @@ def game_metadata(out):
     out[lock_path] = lock.encode()
     lib_path = "launcher/src-tauri/src/lib.rs"
     out[lib_path] = once(out[lib_path].decode(), "mod checks;", "mod checks;\nmod game_manifest;").encode()
+    out[lib_path] = once(out[lib_path].decode(), "mod game_manifest;",
+                         "mod game_manifest;\nmod game_defaults;").encode()
+    carry_path = "launcher/src-tauri/src/carry.rs"
+    carry = original(carry_path)
+    carry = once(carry, "        r.pc_keys = new_here(home);", """        if arch.rtx() && new_here(home) && ini.trim().is_empty()
+            && cfg.options.is_empty() && cfg.picture.is_empty() && cfg.experiments.is_empty()
+        {
+            crate::game_defaults::apply(home, &mut doc)?;
+        }
+        r.pc_keys = new_here(home);""")
+    carry = once(carry, "fn a_new_install_on_an_rtx_card_has_ray_reconstruction_on_and_who_turns_it_off_keeps_it_off()",
+                 "fn a_new_install_uses_the_performance_defaults_and_keeps_later_choices()")
+    carry = once(carry, '[(Arch::Turing, "on"), (Arch::Blackwell, "on"), (Arch::TuringGtx, "off"), (Arch::Unknown, "off")]',
+                 '[(Arch::Turing, "off"), (Arch::Blackwell, "off"), (Arch::TuringGtx, "off"), (Arch::Unknown, "off")]')
+    out[carry_path] = carry.encode()
+    out["launcher/src-tauri/src/game_defaults.rs"] = (OVERLAY / "game_defaults.rs").read_bytes()
     checks_path = "launcher/src-tauri/src/checks.rs"
     checks = once(original(checks_path), "    if crate::home::game_folder_ok(dir) {", """    if crate::home::game_folder_ok(dir) {
         if !crate::game_manifest::executable_is_x64(dir) {

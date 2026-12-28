@@ -33,6 +33,10 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Permission tests failed' }
           cargo test --locked --lib game_manifest::
           if ($LASTEXITCODE -ne 0) { throw 'Game metadata tests failed' }
+          cargo test --locked --lib game_defaults::
+          if ($LASTEXITCODE -ne 0) { throw 'Default settings tests failed' }
+          cargo test --locked --lib carry::tests::
+          if ($LASTEXITCODE -ne 0) { throw 'First-run settings tests failed' }
   classic-palette:
     if: contains(github.event.head_commit.message, '[audit-windows]')
     runs-on: windows-latest
