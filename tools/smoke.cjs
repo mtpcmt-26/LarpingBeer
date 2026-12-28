@@ -34,7 +34,7 @@ async function main() {
     async function evidence(name) {
       if (!process.env.LB_SMOKE_ARTIFACTS) return;
       fs.mkdirSync(process.env.LB_SMOKE_ARTIFACTS, { recursive: true });
-      await page.screenshot({ path: path.join(process.env.LB_SMOKE_ARTIFACTS, name + '.png') });
+      await page.screenshot({ path: path.join(process.env.LB_SMOKE_ARTIFACTS, name + '.png'), animations: 'disabled' });
     }
     async function transition(button) {
       const previous = await page.locator('#main .page').elementHandle();
