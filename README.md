@@ -47,7 +47,7 @@ Artifacts can expire. To build fresh copies, use **Actions â†’ Check and build â
 | **Graphics** | Upstream Classic graphics settings, presets and hardware information |
 | **Library** | Upstream version, save, storage and mod management pages |
 | **Classic** | Matching amber colors in the shared UI and GPU overlay |
-| **Data** | Separate launcher data under `%LOCALAPPDATA%\\LarpingBeer` by default |
+| **Data** | Separate launcher data under `%LOCALAPPDATA%\LarpingBeer` by default |
 | **Updates** | Upstream signed engine manifest support where available. Launcher self-replacement is disabled. |
 
 The upstream Native engine is available through upstream mechanisms where supported. It is not rebuilt or recolored by this project.
@@ -58,7 +58,7 @@ The upstream Native engine is available through upstream mechanisms where suppor
 | --- | --- |
 | **Windows** | Windows x64 launcher compiled and tested in WebView2 on a hosted runner |
 | **Classic** | Upstream NVIDIA-focused engine compiled on Windows. In-game operation remains unverified. |
-| **Native** | Separate upstream product. Hardware requirements and support follow [Suspect](https://github.com/DKSus17/Suspect#compatibility). |
+| **Native** | Separate upstream product. Hardware requirements and support follow [Suspect](https://github.com/DKSus17/Suspect/blob/main/docs/COMPATIBILITY.md). |
 | **Game** | Upstream targets game version 1.0.2.1. No game installation was used for testing. |
 
 See the [upstream compatibility guide](https://github.com/DKSus17/Suspect/blob/main/docs/COMPATIBILITY.md) for hardware requirements. No performance improvement is claimed without in-game measurements.
