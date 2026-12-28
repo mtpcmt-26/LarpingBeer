@@ -70,3 +70,8 @@ for results and limitations, including the unresolved memory measurement.
 
 [Runtime architecture](RUNTIME.md) describes how the pinned Suspect launcher,
 Classic engine, host compatibility and graphics components interact.
+
+The [latest Windows build](https://github.com/mtpcmt-26/LarpingBeer/actions/runs/52394469812)
+includes the Classic display label and completed successfully. The
+[corresponding WebView smoke test](https://github.com/mtpcmt-26/LarpingBeer/actions/runs/52398756508)
+verified visible pages and Classic branding while retaining Native attribution.
