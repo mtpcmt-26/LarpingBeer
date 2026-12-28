@@ -8,7 +8,9 @@ GitHub-hosted Windows runner. It builds both in release mode with the same
 toolchain and runs identical workloads sequentially.
 
 The workloads cover frame recorder publication and snapshots, timestamp
-conversion at two frequencies, settings parsing and pipeline resolution. Each
+conversion at two frequencies, per-present frame finalization at a simulated
+60 Hz cadence, the disabled-recorder frame path, settings parsing and pipeline
+resolution. Each
 reports median and p95 time per operation over 21 batches. CLI startup uses
 `--help` after two warmups and records 12 process launches, elapsed time, CPU
 time and peak working set when Windows exposes those counters. The output
@@ -64,6 +66,59 @@ CLI help startup was 14.76 ms versus 17.58 ms. The reported median CPU
 time was 15.62 ms for both. Peak working set was unavailable in that run.
 The difference in startup requires repeat measurement before attributing it
 to a code change. The next candidate uses a 10 MHz timestamp fast path.
+
+
+## CPU submission, GPU synchronization and VRAM pressure
+
+The engine already contains adaptive deferred command-list translation, but it
+remains opt-in. The upstream merge audit explicitly rejects importing this
+multi-threaded path as a default because related implementations caused CPU
+regressions and stability concerns on tested hardware. Keep
+SUSPECT_DEFER_LISTS=auto or =1 as a controlled experiment only; do not force it
+on for all systems without a representative A/B benchmark.
+
+Copy-after/copy-before barrier coalescing and owned-slab budget gating also
+remain opt-in in the upstream engine. They are plausible candidates for
+targeted testing, not established wins. Do not change their defaults until
+the same game scene has been measured repeatedly with each switch independently
+enabled and disabled, and correctness / device-removal checks pass.
+
+The age-tiered VRAM trimmer is already enabled by default and avoids candidate
+scanning below its pressure target. Asynchronous MakeResident remains opt-in
+because its queue and fence behavior needs real-driver validation.
+
+For future profiling, prioritize pipeline-cache hit/miss and pipeline creation
+waits, descriptor-heap pressure, texture streaming stalls, and GPU/CPU frame
+time attribution. Shader/pipeline precompilation can reduce first-run and
+cache-cold stutter, but does not inherently raise steady-state average FPS.
+Keep rendering changes separate from cache-warming improvements.
+
+## CPU-specialized builds
+
+The Windows development package now contains the universal x86-64-v3 engine
+and a separate Zen 5 build compiled with `target-cpu=znver5`, Fat LTO and
+one codegen unit. The pinned runtime launcher already detects Zen 5 feature
+support and selects `bin/victory-suspect-znver5.exe`; the universal binary
+remains available as the fallback and for other processors. The specialized
+binary is never selected solely from a user-supplied CPU name without the
+runtime feature check.
+
+This can improve CPU-bound work on compatible Zen 5 processors, but the
+magnitude is workload-dependent. The GitHub Windows runner does not represent
+a Ryzen 9800X3D, and the specialized binary is compile-validated only until
+it is benchmarked and run on Zen 5 hardware. No FPS uplift is claimed.
+
+## Per-frame timing path
+
+The Classic overlay now keeps CPU, frame-gap and pre-submit durations in raw
+QPC ticks on the per-present path. It converts those values to microseconds
+only when telemetry is read. Hitch thresholds are precomputed in ticks and
+preserve the previous strict microsecond boundaries. When the flight recorder
+is off, detailed submit/Bink/texture counters and frame snapshots are skipped;
+the always-on CPU and hitch counters remain active. Regression tests cover
+multiple QPC frequencies, exact threshold edges and maximum-duration
+conversion. Hosted benchmarks cover both per-present finalization and the
+disabled-recorder frame path; results are required before claiming a speedup.
 
 ## Candidate validation
 

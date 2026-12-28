@@ -14,7 +14,7 @@ fn measure(name: &str, iterations: usize, mut work: impl FnMut(usize)) {
         name, iterations, ns[10], ns[19]);
 }
 
-use suspect_core::flight::{FlightFrame, LockFreeFlightRing, RING_LEN, qpc_to_us};
+use suspect_core::flight::{add_bink_us, add_tex_drain_us, note_present_call, note_submit_begin, note_submit_end, on_present_end, qpc_freq, qpc_now, FlightFrame, LockFreeFlightRing, RING_LEN, qpc_to_us};
 
 #[test]
 #[ignore = "Hosted benchmark, run in release mode"]
@@ -35,5 +35,19 @@ fn benchmark_flight() {
     });
     measure("qpc_other_frequency", 1_000_000, |i| {
         black_box(qpc_to_us(black_box(170_000 + i as u64), black_box(3_125_000)));
+    });
+    let step = (qpc_freq() / 60).max(1);
+    let mut now = step;
+    measure("present_end_60hz", 100_000, |_| {
+        now = now.wrapping_add(step);
+        on_present_end(black_box(now), 6_500, 0, 0, 0);
+    });
+    measure("disabled_recorder_frame_path", 100_000, |_| {
+        let submit = note_submit_begin();
+        note_submit_end(submit);
+        add_tex_drain_us(8);
+        add_bink_us(8);
+        note_present_call();
+        on_present_end(black_box(qpc_now()), 6_500, 0, 0, 0);
     });
 }

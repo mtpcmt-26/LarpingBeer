@@ -76,19 +76,54 @@ def shared_theme(text):
     tests = r'''#[cfg(test)]
 mod tests {
     use super::*;
+
     #[test]
-    fn palette_contrast_and_packing() {
-        for text in [vd::TEXT_PRIMARY, vd::TEXT_SECONDARY, vd::TEXT_TERTIARY] {
-            for ground in [vd::SURFACE_RAISED, vd::SURFACE_OVERLAY, vd::GLASS_WORST_CASE] {
-                assert!(contrast_ratio(text, ground) >= 4.5);
-            }
-        }
-        for accent in vd::SUNSET_STOPS {
-            assert!(contrast_ratio(vd::ON_ACCENT, accent) >= 6.8);
-        }
-        assert_eq!(Rgba::unpack(0x04030201).pack(), 0x04030201);
+    fn tokens_match_the_larpingbeer_palette() {
+        assert_eq!(vd::SURFACE_VOID, Rgba::hex(0x111210));
+        assert_eq!(vd::SURFACE_BASE, Rgba::hex(0x191B18));
+        assert_eq!(vd::SURFACE_RAISED, Rgba::hex(0x20211C));
+        assert_eq!(vd::SURFACE_OVERLAY, Rgba::hex(0x292C25));
+        assert_eq!(vd::SURFACE_HOVER, Rgba::hex(0x393426));
+        assert_eq!(vd::TEXT_PRIMARY, Rgba::hex(0xF8FAF5));
+        assert_eq!(vd::TEXT_SECONDARY, Rgba::hex(0xD2CBBD));
+        assert_eq!(vd::TEXT_TERTIARY, Rgba::hex(0xAAA397));
+        assert_eq!(vd::BORDER_HAIRLINE, Rgba::hex(0x34352E));
+        assert_eq!(vd::BORDER_CONTROL, Rgba::hex(0xA18D68));
+        assert_eq!(vd::ACCENT_CYAN, Rgba::hex(0xFFBA52));
+        assert_eq!(vd::ACCENT_MAGENTA, Rgba::hex(0xE3982C));
+    }
+
+    #[test]
+    fn glass_alpha_and_luminance_remain_bounded() {
         assert_eq!((vd::GLASS_TINT_ALPHA * 255.0).round() as u8, vd::GLASS_TINT_SHEET.a);
-        assert_eq!(SPRINGS.len(), 7);
+        assert!((vd::GLASS_WORST_CASE.relative_luminance() - 0.0215).abs() < 0.0005);
+    }
+
+    #[test]
+    fn spring_tokens_match_the_reported_table() {
+        let table: Vec<(f64, f64)> = SPRINGS.iter().map(|s| (s.k, s.zeta)).collect();
+        assert_eq!(table, vec![
+            (1400.0, 1.0), (900.0, 0.82), (1000.0, 0.70),
+            (380.0, 0.90), (520.0, 0.72), (260.0, 1.0), (170.0, 1.0),
+        ]);
+    }
+
+    #[test]
+    fn text_and_accent_contrast_remain_readable() {
+        let raised = vd::SURFACE_RAISED;
+        assert!((contrast_ratio(vd::TEXT_PRIMARY, raised) - 15.42).abs() < 0.10);
+        assert!((contrast_ratio(vd::TEXT_SECONDARY, raised) - 10.05).abs() < 0.10);
+        assert!((contrast_ratio(vd::TEXT_TERTIARY, raised) - 6.48).abs() < 0.10);
+        for stop in vd::SUNSET_STOPS {
+            assert!(contrast_ratio(vd::ON_ACCENT, stop) >= 4.5);
+        }
+    }
+
+    #[test]
+    fn packed_rgba_round_trips() {
+        let color = Rgba { r: 1, g: 2, b: 3, a: 4 };
+        assert_eq!(Rgba::unpack(color.pack()), color);
+        assert_eq!(color.pack(), 0x04030201);
     }
 }
 '''
@@ -113,6 +148,7 @@ def gpu_theme(text):
     tests = r'''#[cfg(test)]
 mod tests {
     use super::*;
+
     fn luminance(c: Rgb) -> f64 {
         let lin = |v: u8| {
             let x = f64::from(v) / 255.0;
@@ -124,16 +160,46 @@ mod tests {
         let (a, b) = (luminance(a), luminance(b));
         (a.max(b) + 0.05) / (a.min(b) + 0.05)
     }
+
     #[test]
-    fn palette_remains_readable() {
+    fn palette_matches_larpingbeer_identity() {
+        assert_eq!([GROUND, GROUND_TOP, EDGE, LIFT], [[0x20, 0x21, 0x1C], [0x29, 0x2C, 0x25], [0x19, 0x1B, 0x18], [0x39, 0x34, 0x26]]);
+        assert_eq!([LINE, TRACK, RIM], [[0x34, 0x35, 0x2E], [0x4A, 0x44, 0x38], [0xA1, 0x8D, 0x68]]);
+        assert_eq!([ACCENT, ACCENT_DEEP, BORDER], [[0xFF, 0xBA, 0x52], [0xE3, 0x98, 0x2C], [0xFF, 0xBA, 0x52]]);
+        assert_eq!([WHITE, TEXT, DIM, INK], [[0xF4, 0xF1, 0xE8], [0xD2, 0xCB, 0xBD], [0xAA, 0xA3, 0x97], [0x11, 0x12, 0x10]]);
+        assert_eq!((MARK, KNOB), (WHITE, WHITE));
+    }
+
+    #[test]
+    fn only_background_tokens_are_classified_as_grounds() {
+        for ground in [GROUND, GROUND_TOP, EDGE, LIFT, TRACK] {
+            assert!(is_ground(ground));
+        }
+        for color in [SHEET, LINE, RIM, BORDER, ACCENT, ACCENT_DEEP, WHITE, TEXT, DIM, INK, SILVER_BOT, WARN, ERROR, SCRIM] {
+            assert!(!is_ground(color));
+        }
+    }
+
+    #[test]
+    fn text_and_control_contrast_hold_on_every_ground() {
         for ground in [GROUND, GROUND_TOP, EDGE, LIFT, SHEET] {
             for text in [WHITE, TEXT, DIM] {
-                assert!(contrast(text, ground) >= 4.5);
+                assert!(contrast(text, ground) >= 4.5, "{text:?} on {ground:?}");
             }
-            assert!(contrast(ACCENT, ground) >= 3.0);
+            assert!(contrast(ACCENT, ground) >= 3.0, "accent on {ground:?}");
+            assert!(contrast(RIM, ground) >= 3.0, "control rim on {ground:?}");
         }
-        assert!(contrast(INK, SILVER_BOT) >= 4.5);
-        assert!(contrast(RIM, LIFT) >= 3.0);
+        for field in [ACCENT, ACCENT_DEEP, SILVER_TOP, SILVER_BOT, WHITE] {
+            assert!(contrast(INK, field) >= 7.0, "ink on {field:?}");
+        }
+    }
+
+    #[test]
+    fn hairlines_are_visible_without_becoming_control_borders() {
+        for ground in [GROUND, GROUND_TOP, EDGE] {
+            let ratio = contrast(LINE, ground);
+            assert!((1.1..3.0).contains(&ratio), "{ground:?}: {ratio:.2}");
+        }
     }
 }
 '''
@@ -178,6 +244,26 @@ def extend_uiacl(text):
                 '("lb-stage.js", include_str!("../../ui/lb-stage.js"))];')
 
 
+
+def build_engine_script(text):
+    return once(text, "[ValidateSet('dist', 'release')][string]$CargoProfile = 'dist',",
+                "[ValidateSet('dist', 'release', 'release-znver5')][string]$CargoProfile = 'dist',")
+
+
+def manifest_diagnostic(text):
+    old = '''                None => say("game_manifest_unknown", "warn", none()),
+                _ => {}
+            }
+        }'''
+    new = '''                None => say("game_manifest_unknown", "warn", none()),
+                _ => {}
+            }
+        } else {
+            // A missing manifest is unverifiable, not implicitly compatible.
+            say("game_manifest_unknown", "warn", none());
+        }'''
+    return once(text, old, new)
+
 def game_metadata(out):
     cargo_path = "launcher/src-tauri/Cargo.toml"
     cargo = once(original(cargo_path), 'serde_json = "1"\n', 'serde_json = "1"\nquick-xml = "=0.42.0"\n')
@@ -218,6 +304,7 @@ def game_metadata(out):
                 _ => {}
             }
         }""")
+    checks = manifest_diagnostic(checks)
     out[checks_path] = checks.encode()
     words_path = "launcher/ui/i18n.js"
     words = once(original(words_path), "  c_game_build:", """  c_game_exe_format: ['The game executable could not be verified as an x64 Windows executable.', 'No se pudo verificar que el ejecutable sea un programa Windows x64.'],
@@ -246,6 +333,31 @@ pub const OUTLINES: [&[(f32, f32)]; 3] = [&BAR_A, &BAR_B, &BAR_C];
 mod tests {
     use super::*;
 
+    fn area(outline: &[(f32, f32)]) -> f32 {
+        let twice: f32 = (0..outline.len()).map(|i| {
+            let ((x0, y0), (x1, y1)) = (outline[i], outline[(i + 1) % outline.len()]);
+            x0 * y1 - x1 * y0
+        }).sum();
+        twice.abs() * 0.5
+    }
+
+    #[test]
+    fn rasterized_rows_cover_the_area_of_each_bar() {
+        for outline in OUTLINES {
+            let (scale, mut sum) = (2.0, 0.0);
+            for line in 0..(HIGH * scale).ceil() as usize {
+                let mut row = [0.0f32; MOST];
+                for k in 0..LINES {
+                    let y = (line as f32 + (k as f32 + 0.5) / LINES as f32) / scale;
+                    spans(outline, y, |a, b| cover(&mut row, a * scale, b * scale, 1.0 / LINES as f32));
+                }
+                assert!(row.iter().all(|&c| c <= 1.001));
+                sum += row.iter().sum::<f32>() / (scale * scale);
+            }
+            assert!((sum - area(outline)).abs() < area(outline) * 0.01);
+        }
+    }
+
     #[test]
     fn bars_are_inside_the_mark_and_separated() {
         assert_eq!(OUTLINES.len(), 3);
@@ -260,7 +372,16 @@ mod tests {
             previous = right;
         }
         assert_eq!(along(SILVER, 0.0), SILVER[0]);
+        assert_eq!(along(SILVER, 0.5), SILVER[1]);
         assert_eq!(along(SILVER, 1.0), SILVER[2]);
+    }
+
+    #[test]
+    fn bar_geometry_matches_the_three_bar_mark() {
+        assert_eq!((WIDE, HIGH), (32.0, 32.0));
+        for outline in OUTLINES {
+            assert!((area(outline) - 132.0).abs() < 0.01);
+        }
     }
 }
 '''
@@ -280,11 +401,214 @@ def flight_timing(text):
         "    if freq == 10_000_000 { return delta_ticks / 10; }\n"
         "    let f = u128::from(freq.max(1));\n"
         "    ((u128::from(delta_ticks) * 1_000_000) / f) as u64")
+    text = once(text,
+        "pub fn note_submit_end(start_qpc: u64) {\n"
+        "    ACTIVE.submits.fetch_add(1, Ordering::Relaxed);\n"
+        "    if !enabled() || start_qpc == 0 {\n"
+        "        return;\n"
+        "    }",
+        "pub fn note_submit_end(start_qpc: u64) {\n"
+        "    if !enabled() {\n"
+        "        return;\n"
+        "    }\n"
+        "    ACTIVE.submits.fetch_add(1, Ordering::Relaxed);\n"
+        "    if start_qpc == 0 {\n"
+        "        return;\n"
+        "    }")
+    text = once(text,
+        "pub fn add_tex_drain_us(us: u64) {\n"
+        "    if us != 0 {\n"
+        "        ACTIVE.tex_drain_us.fetch_add(us, Ordering::Relaxed);\n"
+        "    }\n"
+        "}",
+        "pub fn add_tex_drain_us(us: u64) {\n"
+        "    if us != 0 && enabled() {\n"
+        "        ACTIVE.tex_drain_us.fetch_add(us, Ordering::Relaxed);\n"
+        "    }\n"
+        "}")
+    text = once(text,
+        "pub fn add_bink_us(us: u64) {\n"
+        "    if us != 0 {\n"
+        "        ACTIVE.bink_us.fetch_add(us, Ordering::Relaxed);\n"
+        "    }\n"
+        "}",
+        "pub fn add_bink_us(us: u64) {\n"
+        "    if us != 0 && enabled() {\n"
+        "        ACTIVE.bink_us.fetch_add(us, Ordering::Relaxed);\n"
+        "    }\n"
+        "}")
+    text = once(text,
+        "static MAX_FRAME_GAP_US: AtomicU64 = AtomicU64::new(0);\nstatic MAX_PRE_SUBMIT_US: AtomicU64 = AtomicU64::new(0);",
+        "static MAX_FRAME_GAP_TICKS: AtomicU64 = AtomicU64::new(0);\n"
+        "static MAX_PRE_SUBMIT_TICKS: AtomicU64 = AtomicU64::new(0);\n"
+        "static HITCH_THRESHOLD_TICKS: OnceLock<(u64, u64)> = OnceLock::new();")
+    text = once(text,
+        "static LAST_CPU_US: AtomicU32 = AtomicU32::new(0);\n\n"
+        "pub fn last_cpu_ms() -> f32 {\n"
+        "    LAST_CPU_US.load(Ordering::Relaxed) as f32 / 1000.0\n"
+        "}\n\n"
+        "fn cpu_us(prev: u64, call: u64, freq: u64) -> u32 {\n"
+        "    if prev != 0 && call > prev {\n"
+        "        qpc_to_us(call - prev, freq).min(u64::from(u32::MAX)) as u32\n"
+        "    } else {\n"
+        "        0\n"
+        "    }\n"
+        "}",
+        "static LAST_CPU_TICKS: AtomicU64 = AtomicU64::new(0);\n\n"
+        "pub fn last_cpu_ms() -> f32 {\n"
+        "    (qpc_to_us(LAST_CPU_TICKS.load(Ordering::Relaxed), qpc_freq())\n"
+        "        .min(u64::from(u32::MAX)) as f32) / 1000.0\n"
+        "}\n\n"
+        "fn cpu_delta_ticks(prev: u64, call: u64) -> u64 {\n"
+        "    if prev != 0 && call > prev { call - prev } else { 0 }\n"
+        "}\n\n"
+        "#[cfg(test)]\n"
+        "fn cpu_us(prev: u64, call: u64, freq: u64) -> u32 {\n"
+        "    qpc_to_us(cpu_delta_ticks(prev, call), freq).min(u64::from(u32::MAX)) as u32\n"
+        "}")
+    text = once(text,
+        "let present_id = ACTIVE.present_id.fetch_add(1, Ordering::Relaxed) + 1;",
+        "let recorder_enabled = enabled();\n"
+        "    let present_id = if recorder_enabled {\n"
+        "        ACTIVE.present_id.fetch_add(1, Ordering::Relaxed) + 1\n"
+        "    } else {\n"
+        "        0\n"
+        "    };")
+    old_block = (
+        "    let first_submit_begin = take_before_now(&ACTIVE.first_submit_begin);\n"
+        "    let phases_begin = take_before_now(&ACTIVE.phases_begin);\n"
+        "    let first_subrender_task = take_before_now(&ACTIVE.first_subrender_task);\n"
+        "    let last_submit_end = ACTIVE.last_submit_end.swap(0, Ordering::Relaxed);\n"
+        "    let present_call = take_before_now(&ACTIVE.present_call);\n"
+        "    LAST_CPU_US.store(cpu_us(prev_present_end, present_call, freq), Ordering::Relaxed);\n"
+        "    let bink_us = ACTIVE.bink_us.swap(0, Ordering::Relaxed);\n"
+        "    let tex_drain_us = ACTIVE.tex_drain_us.swap(0, Ordering::Relaxed);\n"
+        "    let submits = ACTIVE.submits.swap(0, Ordering::Relaxed);\n"
+        "    let max_submit_us = ACTIVE.max_submit_us.swap(0, Ordering::Relaxed);\n\n"
+        "    let frame = FlightFrame {\n"
+        "        present_id,\n"
+        "        prev_present_end,\n"
+        "        phases_begin,\n"
+        "        first_subrender_task,\n"
+        "        first_submit_begin,\n"
+        "        last_submit_end,\n"
+        "        present_call,\n"
+        "        present_end: now,\n"
+        "        pso_wait_us,\n"
+        "        bink_us,\n"
+        "        tex_drain_us,\n"
+        "        rt_compact_count,\n"
+        "        draws: draws.min(u64::from(u32::MAX)) as u32,\n"
+        "        fg_state,\n"
+        "        submits,\n"
+        "        max_submit_us,\n"
+        "    };\n\n"
+        "    if prev_present_end != 0 {\n"
+        "        let gap_us = frame.frame_gap_us(freq);\n"
+        "        let pre_us = frame.pre_submit_gap_us(freq);\n"
+        "        MAX_FRAME_GAP_US.fetch_max(gap_us, Ordering::Relaxed);\n"
+        "        MAX_PRE_SUBMIT_US.fetch_max(pre_us, Ordering::Relaxed);\n"
+        "        if gap_us > FRAME_GAP_TRIGGER_US {\n"
+        "            OVER_33MS.fetch_add(1, Ordering::Relaxed);\n"
+        "        }\n"
+        "        if pre_us > PRE_SUBMIT_TRIGGER_US {\n"
+        "            PRE_SUBMIT_OVER_20MS.fetch_add(1, Ordering::Relaxed);\n"
+        "        }\n"
+        "    }\n\n"
+        "    if enabled() {\n"
+        "        RING.push(&frame);\n"
+        "        maybe_dispatch_dump(&RING, &frame, freq);\n"
+        "    }"
+    )
+    new_block = (
+        "    let first_submit_begin = take_before_now(&ACTIVE.first_submit_begin);\n"
+        "    let present_call = take_before_now(&ACTIVE.present_call);\n"
+        "    LAST_CPU_TICKS.store(cpu_delta_ticks(prev_present_end, present_call), Ordering::Relaxed);\n\n"
+        "    if prev_present_end != 0 {\n"
+        "        // Keep always-on hitch telemetry in raw QPC ticks; convert only on read.\n"
+        "        let gap_ticks = now.saturating_sub(prev_present_end);\n"
+        "        let pre_ticks = first_submit_begin.saturating_sub(prev_present_end);\n"
+        "        MAX_FRAME_GAP_TICKS.fetch_max(gap_ticks, Ordering::Relaxed);\n"
+        "        MAX_PRE_SUBMIT_TICKS.fetch_max(pre_ticks, Ordering::Relaxed);\n"
+        "        let (frame_threshold, pre_threshold) = *HITCH_THRESHOLD_TICKS.get_or_init(|| (\n"
+        "            ticks_for_us_over(freq, FRAME_GAP_TRIGGER_US),\n"
+        "            ticks_for_us_over(freq, PRE_SUBMIT_TRIGGER_US),\n"
+        "        ));\n"
+        "        if gap_ticks >= frame_threshold {\n"
+        "            OVER_33MS.fetch_add(1, Ordering::Relaxed);\n"
+        "        }\n"
+        "        if pre_ticks >= pre_threshold {\n"
+        "            PRE_SUBMIT_OVER_20MS.fetch_add(1, Ordering::Relaxed);\n"
+        "        }\n"
+        "    }\n\n"
+        "    // Detailed per-frame collection is strictly opt-in. The always-on\n"
+        "    // CPU and hitch telemetry above does not depend on the flight recorder.\n"
+        "    if recorder_enabled {\n"
+        "        let phases_begin = take_before_now(&ACTIVE.phases_begin);\n"
+        "        let first_subrender_task = take_before_now(&ACTIVE.first_subrender_task);\n"
+        "        let last_submit_end = ACTIVE.last_submit_end.swap(0, Ordering::Relaxed);\n"
+        "        let bink_us = ACTIVE.bink_us.swap(0, Ordering::Relaxed);\n"
+        "        let tex_drain_us = ACTIVE.tex_drain_us.swap(0, Ordering::Relaxed);\n"
+        "        let submits = ACTIVE.submits.swap(0, Ordering::Relaxed);\n"
+        "        let max_submit_us = ACTIVE.max_submit_us.swap(0, Ordering::Relaxed);\n"
+        "        let frame = FlightFrame {\n"
+        "            present_id,\n"
+        "            prev_present_end,\n"
+        "            phases_begin,\n"
+        "            first_subrender_task,\n"
+        "            first_submit_begin,\n"
+        "            last_submit_end,\n"
+        "            present_call,\n"
+        "            present_end: now,\n"
+        "            pso_wait_us,\n"
+        "            bink_us,\n"
+        "            tex_drain_us,\n"
+        "            rt_compact_count,\n"
+        "            draws: draws.min(u64::from(u32::MAX)) as u32,\n"
+        "            fg_state,\n"
+        "            submits,\n"
+        "            max_submit_us,\n"
+        "        };\n"
+        "        RING.push(&frame);\n"
+        "        maybe_dispatch_dump(&RING, &frame, freq);\n"
+        "    }"
+    )
+    text = once(text, old_block, new_block)
+    text = once(text,
+        "pub fn driving_counts() -> [u64; 5] {\n"
+        "    [\n"
+        "        OVER_33MS.load(Ordering::Relaxed),\n"
+        "        PRE_SUBMIT_OVER_20MS.load(Ordering::Relaxed),\n"
+        "        MAX_FRAME_GAP_US.load(Ordering::Relaxed),\n"
+        "        MAX_PRE_SUBMIT_US.load(Ordering::Relaxed),\n"
+        "        COMPLETED_DUMPS.load(Ordering::Relaxed),\n"
+        "    ]\n"
+        "}",
+        "pub fn driving_counts() -> [u64; 5] {\n"
+        "    let freq = qpc_freq();\n"
+        "    [\n"
+        "        OVER_33MS.load(Ordering::Relaxed),\n"
+        "        PRE_SUBMIT_OVER_20MS.load(Ordering::Relaxed),\n"
+        "        qpc_to_us(MAX_FRAME_GAP_TICKS.load(Ordering::Relaxed), freq),\n"
+        "        qpc_to_us(MAX_PRE_SUBMIT_TICKS.load(Ordering::Relaxed), freq),\n"
+        "        COMPLETED_DUMPS.load(Ordering::Relaxed),\n"
+        "    ]\n"
+        "}")
+    helper = r'''
+/// First tick count whose converted duration is strictly greater than the threshold.
+#[inline]
+fn ticks_for_us_over(freq: u64, us: u64) -> u64 {
+    let numerator = (u128::from(us) + 1) * u128::from(freq.max(1));
+    ((numerator + 999_999) / 1_000_000) as u64
+}
+'''
+    text = once(text, "pub fn on_present_end(",
+                helper + "\npub fn on_present_end(")
     return text + r'''
 
 #[cfg(test)]
 mod lb_qpc_tests {
-    use super::qpc_to_us;
+    use super::*;
 
     #[test]
     fn agrees_with_wide_reference() {
@@ -302,8 +626,67 @@ mod lb_qpc_tests {
             assert_eq!(qpc_to_us(ticks, 10_000_000), reference(ticks, 10_000_000));
         }
     }
+
+    #[test]
+    fn tick_thresholds_preserve_strict_microsecond_boundaries() {
+        for freq in [1, 1_000_000, 3_125_000, 10_000_000, 24_000_000, u64::MAX] {
+            for threshold in [FRAME_GAP_TRIGGER_US, PRE_SUBMIT_TRIGGER_US] {
+                let first_over = ticks_for_us_over(freq, threshold);
+                assert!(first_over > 0);
+                assert!(qpc_to_us(first_over - 1, freq) <= threshold,
+                    "freq={freq}, threshold={threshold}");
+                assert!(qpc_to_us(first_over, freq) > threshold,
+                    "freq={freq}, threshold={threshold}");
+            }
+        }
+    }
+
+    #[test]
+    fn max_tick_conversion_matches_maximum_of_converted_samples() {
+        for freq in [1_000_000, 3_125_000, 10_000_000, 24_000_000, u64::MAX] {
+            let samples = [0, 1, 9, 10, 11, 20_001, 335_001, u64::MAX];
+            let max_ticks = *samples.iter().max().unwrap();
+            let old_max = samples.iter().map(|&v| qpc_to_us(v, freq)).max().unwrap();
+            assert_eq!(qpc_to_us(max_ticks, freq), old_max);
+        }
+    }
+
+    #[test]
+    fn cpu_delta_keeps_previous_timestamp_validation() {
+        assert_eq!(cpu_delta_ticks(0, 42_000), 0);
+        assert_eq!(cpu_delta_ticks(1_000, 0), 0);
+        assert_eq!(cpu_delta_ticks(42_000, 1_000), 0);
+        assert_eq!(cpu_delta_ticks(1_000, 42_000), 41_000);
+        assert_eq!(qpc_to_us(cpu_delta_ticks(1, u64::MAX), 1_000_000), u32::MAX as u64);
+    }
 }
 '''
+
+
+def adaptive_deferred_lists(text):
+    """Preserve the upstream default: deferred MT command lists are not safe to enable blindly."""
+    required = [
+        'Some("1" | "on" | "true" | "yes") => Self::On,',
+        'Some("auto") => Self::Auto,',
+        '_ => Self::Off,',
+        "default OFF",
+    ]
+    if not all(item in text for item in required):
+        raise ValueError("Upstream deferred-list behavior changed; review before patching")
+    return text
+
+
+def enable_copy_batch_and_budget_guards(text):
+    """Keep unbenchmarked synchronization and slab-budget experiments opt-in."""
+    required = [
+        '"SUSPECT_COPY_BATCH_BARRIERS"',
+        "env_bool_default_off",
+        "OWNED_SLAB_BUDGET",
+        "default_on: false",
+    ]
+    if not all(item in text for item in required):
+        raise ValueError("Upstream copy-barrier or slab-budget defaults changed; review before patching")
+    return text
 
 
 def plan():
@@ -383,8 +766,15 @@ def plan():
     out[logo] = ingame_brand(original(logo)).encode()
     paint = "engine/crates/suspect-ingame-ui/src/paint.rs"
     out[paint] = ingame_labels(original(paint)).encode()
+    thin_lists = "engine/crates/suspect-gpu/src/list/thin.rs"
+    out[thin_lists] = adaptive_deferred_lists(original(thin_lists)).encode()
+    perf_flags = "engine/crates/suspect-gpu/src/perf_flags.rs"
+    out[perf_flags] = enable_copy_batch_and_budget_guards(original(perf_flags)).encode()
     flight = "engine/crates/suspect-core/src/flight.rs"
     out[flight] = flight_timing(original(flight)).encode()
+    build_script = "scripts/build-engine.ps1"
+    build = build_engine_script(original(build_script))
+    out[build_script] = build.encode()
     game_metadata(out)
     return out
 

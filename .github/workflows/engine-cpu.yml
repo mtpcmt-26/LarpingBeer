@@ -3,11 +3,13 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
+  pull_request:
+    branches: [main]
 permissions:
   contents: read
 jobs:
   benchmark:
-    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[bench-engine]')
+    if: github.event_name == 'workflow_dispatch' || github.event_name == 'pull_request' || contains(github.event.head_commit.message, '[bench-engine]')
     runs-on: windows-latest
     timeout-minutes: 180
     env:
@@ -55,7 +57,7 @@ jobs:
           python -B tools/compare-bench.py perf-results | Tee-Object -FilePath perf-results/comparison.md
           if ($LASTEXITCODE -ne 0) { throw 'Comparison failed' }
           Get-Content perf-results/comparison.md >> $env:GITHUB_STEP_SUMMARY
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with:
           name: larpingbeer-engine-cpu-baseline

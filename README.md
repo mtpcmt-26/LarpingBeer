@@ -44,8 +44,8 @@ can change files or system settings when used. Review their prompts.
   settings and support, with keyboard navigation.
 - Classic settings, profiles, diagnostics, snapshots, save and mod management
   inherited from the pinned source.
-- Manifest and executable metadata warnings, plus first-run RTX defaults
-  aimed at 1440p performance.
+- Manifest and executable metadata warnings, plus display-aware first-run
+  RTX settings that select a supported resolution for the detected monitor.
 - Hosted builds, regression tests, WebView screenshots and artifact checksums.
 
 See the [compatibility matrix](docs/COMPATIBILITY.md), [performance evidence](docs/PERFORMANCE.md) and [runtime architecture](docs/RUNTIME.md). See the [feature inventory](docs/FEATURES.md) for implementation status and
@@ -58,13 +58,17 @@ The Classic engine targets game version 1.0.2.1 and has upstream hardware
 requirements. Native is a separate upstream product and is not rebranded here.
 See the [upstream compatibility guide](https://github.com/DKSus17/Suspect/blob/eb76851d91bfe86e76d40ff6b5d48f49f12894e4/docs/COMPATIBILITY.md).
 
-Fresh RTX installations start at 2560 × 1440, DLSS Balanced, frame generation
-and ray tracing off, FPS mode on and 80% draw distance. VSync is off and the
-frame cap is unlimited. Existing settings are preserved. VSync off can cause
-tearing. Actual frame rate depends on hardware and scene complexity.
+Fresh RTX installations select the largest supported 16:9 resolution that
+fits the detected primary display (up to 4K), with DLSS Balanced, frame
+generation and ray tracing off, FPS mode on and 80% draw distance. VSync is
+off and the frame cap is unlimited. Existing settings are preserved. VSync
+off can cause tearing. Actual frame rate depends on hardware and scene complexity.
 
-Game launch, in-game appearance and 120 FPS have not been verified. No
-end-to-end game performance advantage over VODKA or Suspect has been measured.
+The Windows development package includes a Zen 5-specialized engine binary
+alongside the universal build; the runtime launcher selects it only after
+checking CPU feature support. Its real-game performance uplift remains
+unmeasured. Game launch, in-game appearance and 120 FPS have not been verified.
+No end-to-end game performance advantage over VODKA or Suspect has been measured.
 The [CPU benchmark](docs/PERFORMANCE.md) measures a narrower timestamp conversion improvement.
 
 ## Verification

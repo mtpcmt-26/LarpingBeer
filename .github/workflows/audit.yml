@@ -2,11 +2,13 @@ name: Audit regression tests
 on:
   push:
     branches: [main]
+  pull_request:
+    branches: [main]
 permissions:
   contents: read
 jobs:
   launcher-permissions:
-    if: contains(github.event.head_commit.message, '[audit-windows]') || contains(github.event.head_commit.message, '[audit-launcher]')
+    if: github.event_name == 'pull_request' || contains(github.event.head_commit.message, '[audit-windows]') || contains(github.event.head_commit.message, '[audit-launcher]')
     runs-on: windows-latest
     timeout-minutes: 90
     env:
@@ -48,7 +50,7 @@ jobs:
           $runtime | Out-Host
           if ($code -ne 0 -or !($runtime -match '[1-9][0-9]* passed')) { throw 'Runtime integrity tests failed' }
   classic-palette:
-    if: contains(github.event.head_commit.message, '[audit-windows]')
+    if: github.event_name == 'pull_request' || contains(github.event.head_commit.message, '[audit-windows]')
     runs-on: windows-latest
     timeout-minutes: 90
     env:
@@ -67,14 +69,18 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Rust installation failed' }
           python -B tools/prepare.py
           if ($LASTEXITCODE -ne 0) { throw 'Preparation failed' }
-      - name: Test Classic GPU palette contrast
+      - name: Test shared Classic UI theme
         working-directory: vendor/suspect/engine
         shell: pwsh
         run: |
-          $output = cargo test --locked -p suspect-gpu --lib overlay::suspect::theme::tests::palette_remains_readable -- --exact 2>&1
-          $code = $LASTEXITCODE
-          $output | Out-Host
-          if ($code -ne 0 -or !($output -match '1 passed')) { throw 'Palette test did not pass' }
+          cargo test --locked -p suspect-ui --lib
+          if ($LASTEXITCODE -ne 0) { throw 'Shared UI theme tests failed' }
+      - name: Test all Classic GPU palette regressions
+        working-directory: vendor/suspect/engine
+        shell: pwsh
+        run: |
+          cargo test --locked -p suspect-gpu --lib overlay::suspect::theme::tests::
+          if ($LASTEXITCODE -ne 0) { throw 'GPU palette regression tests failed' }
       - name: Test Classic signature rendering
         working-directory: vendor/suspect/engine
         shell: pwsh

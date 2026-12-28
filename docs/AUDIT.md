@@ -19,6 +19,17 @@ The local VODKA package was inspected read-only. It contained executables, DLLs,
 | Upstream privileges | `launcher/src-tauri/src/tools/elevate.rs` requests Windows elevation for selected operations. | Review each elevated worker and require explicit user consent. |
 | UI permission coverage | Upstream lists seven scripts for its static permission check. | Preparation adds both LarpingBeer scripts to the list. Seven permission guard tests passed. |
 
+## Display-aware first-run defaults
+
+Fresh RTX setup now reads the primary display mode already collected by the
+launcher and selects the largest supported 16:9 output that fits within it:
+720p-class displays receive 1280×720, 1080p receives 1920×1080, 1440p
+receives 2560×1440, and 4K receives 3840×2160. Wider displays use the largest
+supported 16:9 mode that fits their height. If no supported mode fits an unknown or undersized display, the engine's
+own default is left untouched. Existing settings are not overwritten.
+The selector has unit coverage for common modes and ultrawide displays. This
+is a usability/compatibility improvement, not a rendering-performance claim.
+
 ## Hosted verification
 
 - [Windows build](https://github.com/mtpcmt-26/LarpingBeer/actions/runs/52338426884) compiled the launcher and Classic engine and passed 89 `suspect-ui` tests.
@@ -37,7 +48,7 @@ The inspected manifest reported version 1.0.2.1 and named `game_scarlett_master.
 
 A bounded review of the executable's standard import names found several Xbox-specific libraries absent from the game root and Windows system directory. Runtime resolution may involve other locations or the engine. This inspection cannot establish that the game will run. No game executable or installed third-party engine was launched. The full game asset set was not hashed or validated.
 
-LarpingBeer now checks the manifest version and x64 executable header read-only. A mismatch produces a warning. Header and version matches do not prove compatibility.
+LarpingBeer now checks the manifest version and x64 executable header read-only. A mismatch produces a warning; a missing, unreadable or malformed manifest is explicitly reported as unverifiable instead of silently skipping the version check. Header and version matches do not prove compatibility.
 
 ## First-run performance defaults
 
