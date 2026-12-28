@@ -23,7 +23,9 @@ The overlay changes presentation, initial settings and metadata checks.
 It also adds an exact 10 MHz timestamp conversion fast path with the
 upstream wide-integer fallback, and keeps per-present CPU/hitch durations in
 raw QPC ticks until telemetry is read. Hitch thresholds are evaluated in
-precomputed ticks with the original microsecond boundaries. The remaining
+precomputed ticks with the original microsecond boundaries. Detailed submit,
+Bink, texture and frame-snapshot collection is gated behind the opt-in flight
+recorder; always-on CPU and hitch counters remain active. The remaining
 rendering and host algorithms are inherited. Native is a separate
 upstream engine and is outside the Classic source build.
 
