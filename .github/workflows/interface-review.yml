@@ -5,7 +5,7 @@ on:
       smoke_run:
         description: Successful WebView smoke workflow run ID
         required: true
-        default: '52374150659'
+        default: '52385979184'
   push:
     branches: [main]
 permissions:
@@ -20,7 +20,7 @@ jobs:
         with:
           name: larpingbeer-interface-smoke
           path: ${{ runner.temp }}/lb-interface
-          run-id: ${{ inputs.smoke_run || '52374150659' }}
+          run-id: ${{ inputs.smoke_run || '52385979184' }}
           github-token: ${{ secrets.GITHUB_TOKEN }}
       - name: Encode hosted screenshots for visual review
         shell: pwsh
