@@ -74,13 +74,15 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Launcher build failed' }
           New-Item -ItemType Directory -Force release | Out-Null
           Copy-Item ./vendor/suspect/dist/launcher/v3.0.1/Suspect-Launcher.exe ./release/LarpingBeer-Launcher.exe
-      - name: Test read-only game inspection
+      - name: Test launcher guards and game inspection
         working-directory: vendor/suspect/launcher/src-tauri
         shell: pwsh
         env:
           CARGO_BUILD_JOBS: 2
           CARGO_PROFILE_TEST_DEBUG: 0
         run: |
+          cargo test --locked --lib uiacl:: -- --test-threads=1
+          if ($LASTEXITCODE -ne 0) { throw 'Launcher permission guards failed' }
           $output = cargo test --locked --lib game_discovery::tests:: -- --test-threads=1 2>&1
           $code = $LASTEXITCODE
           $output | Out-Host

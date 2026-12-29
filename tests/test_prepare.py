@@ -34,10 +34,12 @@ class PreparationTests(unittest.TestCase):
 
     def test_ui_permission_guard_covers_overlay_scripts(self):
         source = ('const SCRIPTS: [(&str, &str); 7] = ['
-                  '("prepare.js", include_str!("../../ui/prepare.js"))];')
+                  '("prepare.js", include_str!("../../ui/prepare.js"))];'
+                  '    assert!(unknown.is_empty(), "no such command: {unknown:#?}");')
         result = prepare.extend_uiacl(source)
         self.assertIn('; 16]', result)
         self.assertIn('lb-scene.js', result)
+        self.assertIn('rest.split(char::from(39))', result)
         self.assertIn('lb-model.js', result)
         self.assertIn('lb-navigation.js', result)
         self.assertIn('lb-stage.js', result)
