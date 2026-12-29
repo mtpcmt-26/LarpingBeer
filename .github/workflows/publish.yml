@@ -38,6 +38,7 @@ jobs:
           set -euo pipefail
           [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ && "$BUILD" =~ ^[0-9]+$ && "$SMOKE" =~ ^[0-9]+$ ]]
           sha=$(git rev-parse HEAD)
+          git merge-base --is-ancestor "$sha" origin/main
           for pair in "$BUILD:.github/workflows/check.yml" "$SMOKE:.github/workflows/webview-smoke.yml"; do
             id=${pair%%:*}; path=${pair#*:}
             gh api "repos/$GH_REPO/actions/runs/$id" | jq -e --arg sha "$sha" --arg path "$path" --arg repo "$GH_REPO" \
@@ -51,9 +52,10 @@ jobs:
           TAG: ${{ inputs.tag }}
           SERIAL: ${{ github.run_id }}
         run: |
-          python3 -m pip install cryptography==45.0.7
-          python3 -m unittest discover -s distribution -p 'test_*.py'
-          python3 distribution/make-release.py --source incoming --output assets --tag "$TAG" --serial "$SERIAL"
+          python3 -m venv .release-venv
+          .release-venv/bin/pip install cryptography==45.0.7
+          .release-venv/bin/python -m unittest discover -s distribution -p 'test_*.py'
+          .release-venv/bin/python distribution/make-release.py --source incoming --output assets --tag "$TAG" --serial "$SERIAL"
       - name: Create draft prerelease
         env:
           GH_TOKEN: ${{ github.token }}

@@ -38,6 +38,7 @@ window.LBViews = (() => {
     document.getElementById('version').textContent=s.boot ? 'Launcher '+s.boot.version : 'Connecting to Windows…';
     const root=document.getElementById('content'); root.replaceChildren(); root.setAttribute('aria-busy',String(s.busy));
     if (!s.boot) { root.append(el('p',s.busy?'Loading platform information…':'Platform information unavailable.','muted')); return; }
+    a.button=button;
     const b=s.boot, pc=b.pc || {}, gpu=pc.card || pc.native_card;
     const game=b.game_ok ? 'Installation detected' : 'Setup required';
     const active=s.engines?.active || b.config?.engine || 'classic';
@@ -90,9 +91,9 @@ window.LBViews = (() => {
         c.append(button('Restore engine defaults',a.reset,false,s.busy||s.settings.running));
       }
       c.append(button('Open detailed controls',()=>a.workspace(advanced[s.page]))); root.append(c);
+      if (s.settings) root.append(window.LBDetails.settings(s,a,el));
     } else {
-      const c=card(s.page,'Manage this area in the full workspace. Your existing tools and settings remain available.');
-      if (s.page==='Settings') c.append(button('Select game folder',a.folder,true,s.busy));
+      const c=window.LBDetails.render(s,a,el,card,pair);
       c.append(button('Open '+s.page,()=>a.workspace(advanced[s.page]),true)); root.append(c);
     }
   }

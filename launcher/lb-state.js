@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 'use strict';
 window.LBState = (() => {
-  const state = { page:'Home', boot:null, engines:null, settings:null, release:null, busy:false, message:'', activity:[], progress:null };
+  const state = { page:'Home', boot:null, engines:null, settings:null, release:null, busy:false, message:'', activity:[], progress:null, detail:null };
   const subscribers = new Set();
   const emit = () => subscribers.forEach(fn => fn(state));
   return {

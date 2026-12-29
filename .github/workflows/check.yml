@@ -29,6 +29,7 @@ jobs:
           node --check vendor/suspect/launcher/ui/app.js
           node --check launcher/lb-api.js
           node --check launcher/lb-state.js
+          node --check launcher/lb-details.js
           node --check launcher/lb-views.js
           node --check launcher/lb-app.js
           python3 -c "import ast; ast.parse(open('distribution/make-release.py', encoding='utf-8').read())"

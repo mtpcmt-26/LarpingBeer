@@ -16,7 +16,14 @@
   const actions={
     navigate(page) {
       if (!allowed.includes(page)) return;
-      store.set({page,message:'',settings:null});
+      if (store.get().busy) return;
+      store.set({page,message:'',settings:null,detail:null});
+      if (['Saves & backups','Storage','Diagnostics'].includes(page)) run(async()=>{
+        const native=store.get().engines?.active==='native';
+        const detail=page==='Storage' ? await invoke('storage_state',{measure:false}) :
+          page==='Diagnostics' ? await invoke('get_checks') : await invoke('saves_list',{native});
+        store.set({detail});
+      });
       if (page==='Graphics'||page==='Performance') run(async()=>{
         const settings=await invoke('settings_view'); store.set({settings});
       });
@@ -50,6 +57,12 @@
       if (!await api.confirm('Download and install '+tag+'?')) return;
       await invoke('engine_install',{tag}); await refresh(); store.record('Engine installed.');
     }),
+    change:(id,value)=>run(async()=>{
+      if (!store.get().settings?.rows?.some(r=>r.id===id)) throw Error('Unknown setting');
+      if (!await api.confirm('Apply this setting change?')) return;
+      store.set({settings:await invoke('settings_change',{changes:[{id,value}]})});
+      store.record('Setting updated.');
+    }),
     preset:name=>run(async()=>{
       if (!store.get().settings?.presets?.some(p=>p.name===name)) throw Error('Unknown preset');
       if (!await api.confirm('Apply '+name+' to the current engine configuration?')) return;
@@ -64,6 +77,9 @@
   store.subscribe(s=>window.LBViews.render(s,actions));
   for (const [id,method] of [['minimize','minimize'],['maximize','toggleMaximize'],['close','close']])
     document.getElementById(id).addEventListener('click',()=>api.windowAction(method).catch(e=>store.set({message:String(e)})));
+  document.querySelector('header').addEventListener('mousedown',e=>{
+    if (e.button===0 && !e.target.closest('button')) api.windowAction('startDragging').catch(()=>{});
+  });
   store.set({busy:true});
   (async()=>{
     try {
