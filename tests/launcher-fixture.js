@@ -13,7 +13,7 @@
     mods:{mods:[{id:'example',name:'Example mod',on:true}]}};
   const engines={active:'classic',classic:{installed:true,version:'test'},native:{installed:false}};
   const calls=[];
-  window.LBFixture={calls,settings,boot,engines};
+  window.LBFixture={calls,settings,boot,engines,picked:null,inspectionWarnings:[]};
   window.__TAURI__={
     core:{async invoke(command,args={}){
       calls.push({command,args});
@@ -29,6 +29,8 @@
           return structuredClone(settings);
         case 'preset_apply':settings.preset=args.name;return structuredClone(settings);
         case 'settings_reset':case 'settings_undo':return structuredClone(settings);
+        case 'inspect_game':return {path:args.path,version:'1.0.2.1',expected_version:'1.0.2.1',warnings:[...LBFixture.inspectionWarnings]};
+        case 'set_game':boot.config.game_dir=args.path;return args.path;
         case 'save_config':boot.config=structuredClone(args.config);return structuredClone(boot.config);
         case 'mods_set':boot.mods.mods[0].on=args.on;return [];
         case 'get_checks':return [{code:'gpu',level:'ok',value:'Example GPU'}];
@@ -38,7 +40,7 @@
         default:return null;
       }
     }},
-    dialog:{async open(){return null;}},
+    dialog:{async open(){return LBFixture.picked;}},
     event:{async listen(){return ()=>{};}},
     window:{getCurrentWindow(){return {async minimize(){},async toggleMaximize(){},async close(){},async startDragging(){}};}}
   };

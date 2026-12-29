@@ -115,3 +115,5 @@ dialog::backdrop {background:#0009}
   #navigation button[aria-current] {background:#302b29}
   #navigation button[aria-current]::after {display:none}
 }
+
+#confirm-text {white-space:pre-line;overflow-wrap:anywhere}
