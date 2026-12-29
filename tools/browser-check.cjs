@@ -75,10 +75,13 @@ async function main(){
     await page.waitForFunction(()=>!LBState.get().busy&&LBState.get().boot.config.reduced_motion);
     await page.evaluate(()=>{LBFixture.picked='C:\\Games\\Example';LBFixture.inspectionWarnings=['Manifest warning'];});
     await page.getByRole('button',{name:'Select game folder'}).click();
+    await page.getByRole('button',{name:'Confirm and set up'}).click();
     await page.locator('#confirm').getByRole('button',{name:'Cancel'}).click();
     await page.waitForFunction(()=>!LBState.get().busy);
     assert.equal(await page.evaluate(()=>LBFixture.calls.filter(c=>c.command==='set_game').length),0);
-    await page.getByRole('button',{name:'Select game folder'}).click();
+    await page.getByRole('button',{name:'Choose another folder'}).click();
+    await page.getByRole('button',{name:'Browse folders'}).click();
+    await page.getByRole('button',{name:'Confirm and set up'}).click();
     await page.locator('#confirm').getByRole('button',{name:'Confirm'}).click();
     await page.waitForFunction(()=>!LBState.get().busy);
     assert.ok(await page.evaluate(()=>LBFixture.calls.some(c=>c.command==='set_game')));
