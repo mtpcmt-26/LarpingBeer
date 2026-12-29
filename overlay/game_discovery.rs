@@ -2,6 +2,7 @@
 //! Bounded, read-only inspection of a user-selected game folder.
 use serde::Serialize;
 use std::path::{Path, PathBuf};
+use std::io::Read;
 
 const MAX_CHILDREN: usize = 256;
 
@@ -78,6 +79,71 @@ pub fn inspect(selected: &Path) -> Result<Inspection, String> {
         expected_version: version_label(expected),
         warnings,
     })
+}
+
+/// Read a small metadata file without allowing an unbounded allocation.
+fn small_file(path: &Path) -> Option<String> {
+    let mut text = String::new();
+    std::fs::File::open(path).ok()?.take(1_048_577).read_to_string(&mut text).ok()?;
+    (text.len() <= 1_048_576).then_some(text)
+}
+
+fn steam_paths(text: &str) -> Vec<PathBuf> {
+    text.lines().filter_map(|line| {
+        let mut quoted = line.split('"');
+        quoted.next()?;
+        if quoted.next()? != "path" { return None; }
+        let value = quoted.next()?.replace("\\\\", "\\");
+        let path = PathBuf::from(value);
+        path.is_absolute().then_some(path)
+    }).collect()
+}
+
+/// Probe known launcher locations and Epic manifests. Never scans game contents.
+fn candidates() -> Vec<PathBuf> {
+    let mut roots = Vec::new();
+    if let Some(pf) = std::env::var_os("ProgramFiles(x86)") {
+        let steam = PathBuf::from(pf).join("Steam");
+        roots.push(steam.clone());
+        if let Some(text) = small_file(&steam.join("steamapps/libraryfolders.vdf")) {
+            roots.extend(steam_paths(&text));
+        }
+    }
+    let mut paths = Vec::new();
+    for root in roots {
+        for name in ["Grand Theft Auto VI", "GTA VI", "GTA 6"] {
+            paths.push(root.join("steamapps/common").join(name));
+        }
+    }
+    if let Some(data) = std::env::var_os("ProgramData") {
+        let manifests = PathBuf::from(data).join("Epic/EpicGamesLauncher/Data/Manifests");
+        if let Ok(entries) = std::fs::read_dir(manifests) {
+            for entry in entries.flatten().take(2048) {
+                let path = entry.path();
+                if path.extension().and_then(|s| s.to_str()) != Some("item") { continue; }
+                let Some(text) = small_file(&path) else { continue };
+                let Ok(json) = serde_json::from_str::<serde_json::Value>(&text) else { continue };
+                if let Some(location) = json.get("InstallLocation").and_then(|v| v.as_str()) {
+                    let path = PathBuf::from(location);
+                    if path.is_absolute() { paths.push(path); }
+                }
+            }
+        }
+    }
+    paths
+}
+
+#[tauri::command]
+pub async fn find_game() -> Result<Vec<Inspection>, String> {
+    crate::off(|| {
+        let mut seen = std::collections::HashSet::new();
+        Ok(candidates().into_iter().filter_map(|p| {
+            if !is_candidate(&p) { return None; }
+            let canonical = p.canonicalize().ok()?;
+            if !seen.insert(canonical.clone()) { return None; }
+            inspect(&p).ok()
+        }).collect())
+    }).await
 }
 
 #[cfg(test)]

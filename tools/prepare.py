@@ -226,6 +226,7 @@ fn main() {
     assert!(bytes.starts_with(&[0, 0, 1, 0]), "Invalid ICO");
     std::fs::create_dir_all("icons").expect("create icon folder");
     std::fs::write(icon, bytes).expect("write icon");
+    println!("cargo:rerun-if-env-changed=LB_BUNDLED_CLASSIC_SHA256");
     println!("cargo:rerun-if-changed=larpingbeer.ico");
     println!("cargo:rerun-if-changed=../ui");
     let windows = tauri_build::WindowsAttributes::new()
@@ -333,7 +334,7 @@ def game_inspection(out):
     """Register the independently owned, read-only game inspection command."""
     path = "launcher/src-tauri/src/lib.rs"
     lib = out[path].decode()
-    lib = once(lib, "mod game_defaults;", "mod game_defaults;\nmod game_discovery;")
+    lib = once(lib, "mod game_defaults;", "mod game_defaults;\nmod game_discovery;\nmod bundled;")
     lib = once(lib, "#[tauri::command]\nasync fn set_game(", """#[tauri::command]
 async fn inspect_game(path: String) -> Answer<game_discovery::Inspection> {
     off(move || game_discovery::inspect(Path::new(&path))).await
@@ -341,9 +342,11 @@ async fn inspect_game(path: String) -> Answer<game_discovery::Inspection> {
 
 #[tauri::command]
 async fn set_game(""")
-    lib = once(lib, "            set_game,", "            inspect_game,\n            set_game,")
+    lib = once(lib, "            set_game,", "            inspect_game,\n            game_discovery::find_game,\n            bundled::bundled_status,\n            bundled::bundled_install,\n            set_game,")
+    lib = once(lib, "        cfg.game_dir = dir.display().to_string();", "        bundled::backup_config(&home)?;\n        cfg.game_dir = dir.display().to_string();")
     out[path] = lib.encode()
     out["launcher/src-tauri/src/game_discovery.rs"] = (OVERLAY / "game_discovery.rs").read_bytes()
+    out["launcher/src-tauri/src/bundled.rs"] = (OVERLAY / "bundled.rs").read_bytes()
 
 
 def ingame_brand(text):

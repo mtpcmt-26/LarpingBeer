@@ -6,10 +6,23 @@
     const [boot,engines]=await Promise.all([invoke('boot',{again:false}),invoke('get_engines')]);
     store.set({boot,engines,settings:null});
   }
+  function explain(error){
+    const code=String(error);
+    const messages={
+      bundle_unavailable:'The complete engine package is missing. Extract the entire download and keep the engine archive beside the launcher.',
+      bundle_checksum:'The engine package could not be verified. Download the complete archive again.',
+      bundle_incomplete:'The installed engine is missing required files. Check the download and try setup again.',
+      no_game:'The supported game executable was not found in this folder.',
+      running:'Close the game before changing its configuration.',
+      busy:'Another operation is in progress. Try again when it finishes.'
+    };
+    return messages[code]||'The operation could not finish. Review the current status before trying again.';
+  }
+  function failure(error){store.set({message:explain(error),errorDetail:String(error)});}
   async function run(fn){
     if(store.get().busy)return;
-    store.set({busy:true,message:''});
-    try{await fn();}catch(e){store.set({message:'Operation failed: '+String(e)});}
+    store.set({busy:true,message:'',errorDetail:''});
+    try{await fn();}catch(e){failure(e);}
     finally{store.set({busy:false,progress:null});}
   }
   async function loadPage(page){
@@ -30,14 +43,46 @@
       run(()=>loadPage(page));
     },
     reload:()=>run(()=>loadPage(store.get().page)),
+    startSetup:()=>run(async()=>{
+      store.set({setupStep:'find'});
+      store.set({found:await invoke('find_game')});
+    }),
+    detect:()=>run(async()=>{store.set({found:await invoke('find_game')});}),
+    found:path=>{
+      const item=store.get().found.find(x=>x.path===path);
+      if(item)store.set({pending:item,setupStep:'validate',message:''});
+    },
+    currentFolder:()=>run(async()=>{
+      const inspection=await invoke('inspect_game',{path:store.get().boot.config.game_dir});
+      store.set({pending:inspection,setupStep:'validate'});
+    }),
     folder:()=>run(async()=>{
       const path=await api.folder();if(!path)return;
       const inspection=await invoke('inspect_game',{path});
-      const version=inspection.version||'Unverified';
-      const warnings=inspection.warnings.length?'\n\n'+inspection.warnings.join('\n'):'';
-      if(!await api.confirmAction('Use this game folder?\n'+inspection.path+'\nVersion: '+version+warnings))return;
-      await invoke('set_game',{path:inspection.path});await refresh();store.record('Game folder updated.');
+      store.set({pending:inspection,setupStep:'validate',page:'Home'});
     }),
+    backSetup:()=>store.set({pending:null,setupStep:'find',message:''}),
+    acceptFolder:()=>run(async()=>{
+      const inspection=store.get().pending;if(!inspection)throw Error('No selected folder');
+      if(!await api.confirmAction('Use this game folder and prepare LarpingBeer? Existing configuration will be backed up.\n'+inspection.path))return;
+      await invoke('set_game',{path:inspection.path});
+      await refresh();
+      store.set({pending:null,setupStep:'setup'});
+      if(!LBModel.launchAvailable(store.get().boot,store.get().engines)&&!store.get().engines?.classic?.installed){
+        if(!store.get().bundle)throw Error('bundle_unavailable');
+        store.set({engines:await invoke('bundled_install')});
+        await refresh();
+      }
+      store.set({setupStep:'ready'});store.record('Game setup completed.');
+    }),
+    setupEngine:()=>run(async()=>{
+      if(!store.get().bundle)throw Error('bundle_unavailable');
+      if(!await api.confirmAction('Install the verified bundled Classic engine? Your configuration will be backed up.'))return;
+      store.set({setupStep:'setup'});
+      store.set({engines:await invoke('bundled_install')});
+      await refresh();store.set({setupStep:'ready'});store.record('Engine setup completed.');
+    }),
+    dismissError:()=>store.set({message:'',errorDetail:''}),
     play:()=>run(async()=>{
       const checks=await invoke('get_checks');
       if(LBModel.blocked(checks)){
@@ -112,12 +157,17 @@
   (async()=>{
     try{
       await refresh();
+      const bundle=await invoke('bundled_status');
+      store.set({bundle});
+      if(!store.get().boot.game_ok){
+        const found=await invoke('find_game').catch(()=>[]);store.set({found});
+      }
       await api.listen('download',p=>store.set({progress:p?.total?Math.round(100*p.done/p.total)+'% downloaded':'Download in progress'}));
       await invoke('ready',{failed:false});
       if(store.get().boot.updates_configured && store.get().boot.config?.check_updates)
         invoke('update_check').then(release=>store.set({release})).catch(()=>{});
     }catch(e){
-      store.set({message:'Startup failed: '+String(e)});
+      failure(e);
       await invoke('ready',{failed:true}).catch(()=>{});
     }finally{store.set({busy:false});}
   })();

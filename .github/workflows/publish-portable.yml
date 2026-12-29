@@ -1,0 +1,69 @@
+name: Publish verified Windows portable
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: New version tag matching the Classic engine
+        required: true
+        type: string
+      build_run:
+        description: Successful Check and build run ID
+        required: true
+        type: string
+      smoke_run:
+        description: Successful Launcher WebView smoke run ID
+        required: true
+        type: string
+permissions:
+  contents: write
+  actions: read
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    environment: portable-release
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: main
+          persist-credentials: false
+      - name: Verify build provenance and download
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ inputs.tag }}
+          BUILD: ${{ inputs.build_run }}
+          SMOKE: ${{ inputs.smoke_run }}
+        run: |
+          set -euo pipefail
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ && "$BUILD" =~ ^[0-9]+$ && "$SMOKE" =~ ^[0-9]+$ ]]
+          sha=$(git rev-parse HEAD)
+          for pair in "$BUILD:.github/workflows/check.yml" "$SMOKE:.github/workflows/webview-smoke.yml"; do
+            id=${pair%%:*}; path=${pair#*:}
+            gh api "repos/$GH_REPO/actions/runs/$id" | jq -e --arg sha "$sha" --arg path "$path" --arg repo "$GH_REPO" \
+              '.head_sha == $sha and .path == $path and .conclusion == "success" and .head_branch == "main" and .head_repository.full_name == $repo' >/dev/null
+          done
+          if gh api "repos/$GH_REPO/git/ref/tags/$TAG" --silent 2>/dev/null; then
+            echo "Tag already exists; choose a new version." >&2
+            exit 1
+          fi
+          gh run download "$BUILD" --name larpingbeer-production --dir incoming
+          python3 -B tools/build-portable.py verify incoming/LarpingBeer-Windows.zip > report.json
+          python3 - "$TAG" <<'PY'
+          import json, sys
+          report = json.load(open("report.json"))
+          if "v" + report["engine"]["version"] != sys.argv[1]:
+              raise SystemExit("Tag must match the packaged Classic version")
+          print(json.dumps(report, indent=2))
+          PY
+          cd incoming
+          sha256sum LarpingBeer-Windows.zip > LarpingBeer-Windows.zip.sha256
+      - name: Publish portable download
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          gh release create "$TAG" incoming/LarpingBeer-Windows.zip incoming/LarpingBeer-Windows.zip.sha256 \
+            --target "$(git rev-parse HEAD)" --title "LarpingBeer $TAG" \
+            --notes "Download LarpingBeer-Windows.zip, extract the entire archive and open LarpingBeer-Launcher.exe. The Classic engine is included. This portable build is unsigned. Signed automatic updates require publisher configuration. Hardware and live gameplay validation remain outstanding."

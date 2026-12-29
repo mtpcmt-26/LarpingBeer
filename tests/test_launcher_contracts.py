@@ -16,7 +16,7 @@ class LauncherContracts(unittest.TestCase):
         handler = source.split("tauri::generate_handler![", 1)[1].split("]", 1)[0]
         commands = {item.strip().rsplit("::", 1)[-1] for item in handler.split(",")}
         # This command is registered by the LarpingBeer preparation step.
-        commands.add("inspect_game")
+        commands.update({"inspect_game", "find_game", "bundled_status", "bundled_install"})
         app = (ROOT / "launcher/lb-app.js").read_text(encoding="utf-8")
         invoked = set(re.findall(r"invoke\('([a-z_]+)'", app))
         self.assertTrue(invoked)

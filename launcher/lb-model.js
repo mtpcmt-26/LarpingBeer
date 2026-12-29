@@ -8,6 +8,21 @@
       return !!(boot?.game_ok && selected?.installed && !selected.old);
     },
     blocked(checks){return (checks||[]).some(check=>check.level==='block');},
+    verdict(value){
+      if(!value)return 'Unknown';
+      const labels={ok:'Supported',no_engine:'Engine unavailable',no_nvidia:'NVIDIA GPU required',gpu_old:'GPU too old'};
+      return labels[value]||'Unverified';
+    },
+    checkLabel(code){
+      const labels={running:'Game already running',other_running:'Another launcher is running',gpu:'Graphics support',
+        no_nvidia:'NVIDIA graphics required',gpu_old:'Graphics hardware',game_files:'Required game files',
+        game_build:'Game build',game_exe_format:'Executable format',game_manifest:'Game version',
+        game_manifest_unknown:'Game version',folder:'Game folder',no_engine:'Engine installation',
+        engine_files:'Engine dependencies',prepared:'Shader preparation',will_prepare:'Shader preparation',
+        nvidia_files:'NVIDIA runtime',driver_profile:'Driver profile',disk:'Available storage',ram:'System memory',
+        vram_taken:'Graphics memory',no_rebar:'Resizable BAR'};
+      return labels[code]||code.replaceAll('_',' ');
+    },
     formatBytes(bytes){
       if(!Number.isFinite(bytes)||bytes<0)return 'Unknown';
       if(bytes<1024)return Math.round(bytes)+' B';

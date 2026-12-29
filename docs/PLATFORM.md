@@ -2,83 +2,53 @@
 
 ## Architecture
 
-The primary desktop interface is the LarpingBeer-owned `launcher/` directory.
-Its modules separate the Tauri command bridge, state, views, detail controls and
-application actions. It uses local CSS and DOM elements without a frontend
-framework or remote resources. The shell reads hardware and installation data
-from the existing Rust commands. Writes require an explicit action and
-confirmation for settings, installation and launch.
+The LarpingBeer-owned launcher in launcher/ uses local HTML, CSS and JavaScript
+with a Tauri command bridge. It groups navigation by workspace, tuning, library
+and system tasks. The first-run flow finds known Steam and Epic locations or
+accepts a browsed folder, displays read-only validation, and asks before saving
+configuration and installing the included engine.
 
-The interface includes a locally generated WebGL instrument with an SVG fallback.
-It renders on demand, pauses when hidden, respects reduced motion, and limits
-pixel density. Status changes update the relevant elements without rebuilding
-the page. The launcher offers direct controls for selected settings, managed
-mods, diagnostics, storage measurement and backups.
+The full inherited workspace remains accessible for advanced controls and
+existing workflows. The engine and Rust backend derive from the pinned Suspect
+revision in [NOTICE](../NOTICE.md). Preparation applies checked transformations
+in a disposable build checkout. Native remains a separate upstream product.
 
-The full inherited workspace remains available from each section for advanced
-controls, backup restoration, mod operations and other existing workflows.
-The workspace retains its own upstream controller and applicable licenses.
-The Classic engine and Rust backend are based on the pinned Suspect revision
-listed in [NOTICE](../NOTICE.md). Native remains a separate upstream product;
-this project does not distribute or update it.
+## Setup and recovery
 
-The preparation script builds the two entry points in a disposable checkout.
-It changes the update endpoint to the LarpingBeer repository, removes embedded
-upstream release offers and uses the committed LarpingBeer verification keys.
-The engine and launcher still use upstream Rust installation and replacement
-mechanisms. See [architecture](ARCHITECTURE.md) and [security](SECURITY.md).
+The complete portable download contains a launcher and Classic archive.
+The launcher embeds the archive hash and verifies it before installation.
+Installation uses the existing staged engine installer and preserves existing
+versions. Configuration is backed up before first-run changes. Keep the
+launcher and engine archive together. If verification fails, extract a fresh
+copy of the full download.
 
-## First run
+## Updates
 
-Open the launcher, select the game folder and review the detected hardware.
-Open Engines and check releases. Once a signed stable release is available,
-install Classic and select it. The launcher asks before downloading or changing
-settings. Use Play when the installation and launch checks pass. Existing
-settings remain in the LarpingBeer data directory.
+The inherited updater verifies signed manifests, expiry, serial, allowed
+repository addresses, file size and SHA-256. It stages engine installs beside
+existing versions and retains the launcher replacement recovery mechanism.
+A checksum alone does not authenticate a publisher.
 
-Release checks require a configured publisher key and an unexpired published
-manifest. Until the publisher completes setup, checking or installing a
-release cannot succeed. No upstream engine download is substituted.
+Online updates require an owner-provisioned Ed25519 public key in
+distribution/update-keys.txt and a matching base64 private key in the protected
+release-signing environment secret LB_SIGNING_KEY. Protect the environment and
+release tags. Run the signed release workflow using matching successful build
+and smoke runs, review the draft, and publish signed stable metadata. Refresh
+metadata before its 30-day expiry. Until that setup is complete, online updates
+are unavailable. The portable download works without an update service.
 
-## Release setup and publishing
+## Performance
 
-1. Generate an Ed25519 signing key in a trusted environment. Commit only its
-   raw 32-byte public key as 64 hexadecimal characters on a line in
-   `distribution/update-keys.txt`. Keep the base64-encoded raw 32-byte private
-   key in the protected GitHub environment secret `LB_SIGNING_KEY` for the
-   `release-signing` environment. Configure environment reviewers and protect
-   the main branch and release tags.
-2. Build the exact tagged main commit using the full Windows verification
-   workflow. Require a successful WebView smoke run for the same commit.
-   The engine build version must match the tag without its leading `v`.
-3. Run **Prepare and publish signed release** with the tag and the successful
-   build and smoke run IDs. The workflow checks provenance, verifies artifact
-   checksums, checks the engine hash, tests signing and creates a draft
-   prerelease with signed metadata and assets.
-4. Review dependency availability, licenses and actual hardware/game results
-   before publishing. Promote the draft to a stable GitHub release only after
-   that review. The launcher reads the latest stable release's `stable.json`
-   and detached signature. Drafts and prereleases are not the stable channel.
+The launcher uses event-driven state and loads detailed settings on demand.
+Status updates do not rebuild the current view. The browser workflow compares
+status-update cost against a pinned earlier revision and records timings and
+element counts in launcher-performance.json. The WebView smoke workflow records
+navigation and idle metrics. These measurements cover the launcher only.
+Game FPS, GPU utilization and physical hardware behavior require live testing.
 
-The manifest expires after 30 days. Publish fresh signed metadata before expiry.
-The client verifies Ed25519 signatures, expiry, serial, allowed repository
-addresses, size and SHA-256 before installing. Downloads use the inherited
-resumable staging mechanism. Launcher replacement uses the inherited swap,
-restart and rollback mechanism. Interrupted engine extraction uses a separate
-staging directory. Checksums alone do not authenticate a publisher.
+## Release limits
 
-## Performance and limitations
-
-The shell uses event-driven state and loads settings and diagnostics on demand.
-It does not continuously poll hardware. The browser check compares status-update
-costs against the previous launcher using the same fixture. It captures layouts
-at desktop and smaller window sizes and uploads the measurements and screenshots
-as CI artifacts. These checks do not measure gameplay. They cannot establish gameplay FPS,
-GPU utilization, frame pacing or 1% lows on a user's machine. See
-[performance evidence](PERFORMANCE.md) for measured results and limitations.
-
-No stable release or signing key is provisioned by this repository. Third-party
-runtime libraries are excluded from development packages. Verify runtime
-requirements in [build instructions](BUILD.md) before attempting a release.
-Hardware-specific Zen 5 builds remain optional and must not be selected solely
-on a feature flag without validated compatibility.
+The portable build is unsigned. Visual Studio runtime redistribution is subject
+to Microsoft's terms. Optional NVIDIA SDK files are excluded. The game,
+publisher signing key and live hardware validation are not supplied by this
+repository. Review the [security notes](SECURITY.md) before publishing.

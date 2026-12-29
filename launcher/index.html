@@ -7,7 +7,6 @@
   <title>LarpingBeer</title>
   <link rel="stylesheet" href="lb-app.css">
   <script defer src="lb-model.js"></script>
-  <script defer src="lb-scene.js"></script>
   <script defer src="lb-api.js"></script>
   <script defer src="lb-state.js"></script>
   <script defer src="lb-details.js"></script>
@@ -16,22 +15,24 @@
 </head>
 <body>
   <div class="shell">
-    <div class="masthead">
+    <header class="masthead">
       <div class="identity">
-        <svg class="brand-mark" viewBox="0 0 40 40" aria-hidden="true"><path d="M4 9 17 3l-5 11 10-4-7 15-11 5 5-13-5 2z"/><path d="m22 12 14-6-5 12 5-2-8 15-14 6 6-12-5 2z"/></svg>
-        <div><strong>LarpingBeer</strong><span>Game platform</span></div>
+        <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true"><path d="M4 5h6v22H4zM13 5h6v22h-6zM22 5h6v22h-6z"/></svg>
+        <strong>LarpingBeer</strong><span class="identity-divider"></span><span class="edition">Desktop</span>
       </div>
       <div class="masthead-right"><span id="version" class="version">Connecting</span><div class="window-actions">
         <button id="minimize" aria-label="Minimize">−</button><button id="maximize" aria-label="Maximize">□</button><button id="close" aria-label="Close">×</button>
       </div></div>
+    </header>
+    <div class="workspace">
+      <nav id="navigation" aria-label="Main navigation"></nav>
+      <main>
+        <div class="page-heading"><div><div id="section-label" class="eyebrow">Workspace</div><h1 id="title">Home</h1></div><span id="connection" class="connection">Connecting</span></div>
+        <div id="notice" role="status" aria-live="polite"></div>
+        <div id="transfer" hidden><span id="transfer-text"></span><button id="cancel-transfer">Cancel download</button></div>
+        <div id="content" aria-busy="true"></div>
+      </main>
     </div>
-    <nav id="navigation" aria-label="Main navigation"></nav>
-    <main>
-      <div class="page-heading"><div><div class="eyebrow">LarpingBeer / Workspace</div><h1 id="title">Home</h1></div><span id="connection" class="connection">Connecting</span></div>
-      <div id="notice" role="status" aria-live="polite"></div>
-      <div id="transfer" hidden><span id="transfer-text"></span><button id="cancel-transfer">Cancel download</button></div>
-      <div id="content" aria-busy="true"></div>
-    </main>
   </div>
   <dialog id="confirm"><form method="dialog"><h2>Confirm action</h2><p id="confirm-text"></p><div class="actions"><button value="cancel">Cancel</button><button class="primary" value="ok">Confirm</button></div></form></dialog>
 </body>

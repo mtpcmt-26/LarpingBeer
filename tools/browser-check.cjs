@@ -43,20 +43,18 @@ async function main(){
       const layout=await page.evaluate(()=>({
         viewport:innerWidth,document:document.documentElement.scrollWidth,
         main:document.querySelector('main').scrollWidth,client:document.querySelector('main').clientWidth,
-        hero:!!document.querySelector('.hero'),scene:!!document.querySelector('.scene canvas')
+        hero:!!document.querySelector('.launch-console'),nav:document.querySelectorAll('#navigation button').length
       }));
-      assert.ok(layout.hero&&layout.scene&&layout.document<=layout.viewport&&layout.main<=layout.client+1,JSON.stringify(layout));
+      assert.ok(layout.hero&&layout.nav===10&&layout.document<=layout.viewport&&layout.main<=layout.client+1,JSON.stringify(layout));
       if(artifacts)await page.screenshot({path:path.join(artifacts,'home-'+width+'.png')});
     }
-    const webgl=await page.evaluate(()=>{
-      const gl=document.createElement('canvas').getContext('webgl');
-      const supported=!!gl;gl?.getExtension('WEBGL_lose_context')?.loseContext();return supported;
-    });
-    if(webgl)await page.waitForSelector('.scene.rendered',{timeout:10000});
     async function navigate(name){
       await page.locator('#navigation [data-page]').filter({hasText:new RegExp('^'+name+'$')}).click();
       await page.waitForFunction(n=>LBState.get().page===n&&!LBState.get().busy,name);
       assert.ok((await page.locator('#content').innerText()).trim());
+      const bounds=await page.locator('main').evaluate(n=>({scroll:n.scrollWidth,client:n.clientWidth}));
+      assert.ok(bounds.scroll<=bounds.client+1,'Horizontal overflow on '+name);
+      if(artifacts)await page.screenshot({path:path.join(artifacts,'screen-'+name.replace(/[^a-zA-Z]+/g,'-')+'.png')});
     }
     for(const name of ['Play','Engines','Graphics','Performance','Mods','Saves & backups','Storage','Diagnostics','Settings','Home'])await navigate(name);
     await navigate('Graphics');
@@ -89,6 +87,18 @@ async function main(){
     await page.waitForFunction(()=>!LBState.get().busy);
     assert.ok(await page.evaluate(()=>LBFixture.calls.some(c=>c.command==='storage_state'&&c.args.measure)));
     await navigate('Home');
+    await page.evaluate(()=>{
+      LBFixture.boot.game_ok=false;LBFixture.engines.classic.installed=false;
+      LBFixture.found=[{path:'C:\\Games\\Example',version:'1.0.2.1',warnings:[]}];
+      LBState.set({boot:structuredClone(LBFixture.boot),engines:structuredClone(LBFixture.engines),setupStep:'welcome'});
+    });
+    await page.getByRole('button',{name:'Start setup'}).click();
+    await page.getByRole('button',{name:'Use folder'}).click();
+    await page.getByRole('button',{name:'Confirm and set up'}).click();
+    await page.locator('#confirm').getByRole('button',{name:'Confirm'}).click();
+    await page.waitForFunction(()=>!LBState.get().busy&&LBState.get().engines.classic.installed);
+    assert.ok(await page.evaluate(()=>LBFixture.calls.some(c=>c.command==='bundled_install')));
+    assert.ok(await page.getByRole('button',{name:'Launch game'}).isEnabled());
     const old=await open('/baseline/');
     async function sample(p){
       return p.evaluate(()=>{

@@ -30,7 +30,7 @@ window.LBDetails = {
       }
       p.append(LBViews.button('Measure storage',a.measure),LBViews.button('Back up saves and storage',a.backup));
     } else if(s.page==='Diagnostics'){
-      for(const check of s.detail)p.append(pair(check.code,check.level+(check.value?' · '+check.value:'')));
+      for(const check of s.detail)p.append(pair(LBModel.checkLabel(check.code),check.level+(check.value?' · '+check.value:'')));
       p.append(LBViews.button('Run checks again',a.reload));
     } else if(s.page==='Saves & backups'){
       p.append(el('p','Read-only overview of the selected engine’s save library.','muted'));

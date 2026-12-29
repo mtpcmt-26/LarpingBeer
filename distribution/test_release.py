@@ -23,9 +23,9 @@ class ReleaseTests(unittest.TestCase):
             source.mkdir()
             (source / "LarpingBeer-Launcher.exe").write_bytes(b"launcher")
             exe = b"engine"
-            with zipfile.ZipFile(source / "LarpingBeer-Classic-dev.zip", "w") as z:
+            with zipfile.ZipFile(source / "LarpingBeer-Classic.zip", "w") as z:
                 z.writestr("build-info.json", json.dumps(dict(version="3.0.1", sha256=release.sha(exe))))
-                z.writestr("bin/victory-suspect.exe", exe)
+                z.writestr("suspect-classic.exe", exe)
             with self.assertRaises(ValueError):
                 release.make(source, output, "v3.0.1", 1, encoded, "")
             with self.assertRaises(ValueError):

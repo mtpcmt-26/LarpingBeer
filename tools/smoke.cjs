@@ -22,7 +22,7 @@ async function main() {
     }
     assert.ok(page, 'Launcher WebView did not appear');
     await page.waitForSelector('#navigation [data-page="Home"]', { timeout: 45000 });
-    await page.waitForSelector('#content .hero', { timeout: 45000 });
+    await page.waitForSelector('#content .hero, #content .setup-workspace', { timeout: 45000 });
     await page.waitForSelector('#content[aria-busy="false"]', { timeout: 45000 });
     assert.match(await page.locator('#title').innerText(), /Home/);
     const metrics = await page.evaluate(() => {

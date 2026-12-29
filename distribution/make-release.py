@@ -30,10 +30,10 @@ def make(source, dest, tag, serial, key_text, trusted):
         raise ValueError("Signing key does not match a committed public key")
     source, dest = Path(source), Path(dest)
     launcher = source / "LarpingBeer-Launcher.exe"
-    package = source / "LarpingBeer-Classic-dev.zip"
+    package = source / "LarpingBeer-Classic.zip"
     with zipfile.ZipFile(package) as z:
         info = json.loads(z.read("build-info.json").decode("utf-8-sig"))
-        exe = z.read("bin/victory-suspect.exe")
+        exe = z.read("suspect-classic.exe")
     if info.get("version") != version or info.get("sha256", "").lower() != sha(exe):
         raise ValueError("Engine version or executable checksum mismatch")
     if not re.fullmatch(r"[0-9]+", str(serial)) or int(serial) < 1:

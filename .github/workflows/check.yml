@@ -4,12 +4,6 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
-    inputs:
-      build_classic:
-        description: Also build the Windows Classic engine
-        required: false
-        type: boolean
-        default: false
 permissions:
   contents: read
 jobs:
@@ -54,11 +48,13 @@ jobs:
           path: ${{ runner.temp }}/lb-browser-evidence
           if-no-files-found: warn
   windows:
-    if: github.event_name == 'workflow_dispatch' || github.event_name == 'pull_request' || (github.event_name == 'push' && (contains(github.event.head_commit.message, '[verify-windows]') || contains(github.event.head_commit.message, '[smoke-windows]')))
+    if: github.event_name == 'workflow_dispatch' || github.event_name == 'pull_request' || github.event_name == 'push'
     runs-on: windows-latest
     timeout-minutes: 180
     env:
       RUSTUP_TOOLCHAIN: 1.98.1
+      CARGO_BUILD_JOBS: 2
+      CARGO_PROFILE_TEST_DEBUG: 0
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
@@ -67,52 +63,82 @@ jobs:
         run: rustup toolchain install 1.98.1 --profile minimal
       - name: Prepare source
         run: python -B tools/prepare.py
-      - name: Build launcher
+      - name: Test launcher permissions and setup
+        working-directory: vendor/suspect/launcher/src-tauri
+        shell: pwsh
+        run: |
+          cargo test --locked --lib uiacl:: -- --test-threads=1
+          if ($LASTEXITCODE) { throw 'Launcher permission tests failed' }
+          cargo test --locked --lib game_discovery:: -- --test-threads=1
+          if ($LASTEXITCODE) { throw 'Game inspection tests failed' }
+          cargo test --locked --lib bundled:: -- --test-threads=1
+          if ($LASTEXITCODE) { throw 'Bundle integrity tests failed' }
+      - name: Test Classic UI and timing
+        working-directory: vendor/suspect/engine
+        shell: pwsh
+        run: |
+          cargo test --locked -p suspect-ui --lib
+          if ($LASTEXITCODE) { throw 'UI tests failed' }
+          cargo test --locked -p suspect-ingame-ui --lib
+          if ($LASTEXITCODE) { throw 'In-game UI tests failed' }
+          cargo test --locked -p suspect-core --lib lb_qpc_tests::
+          if ($LASTEXITCODE) { throw 'Timing tests failed' }
+      - name: Build portable Classic engine
+        shell: pwsh
+        run: |
+          & ./vendor/suspect/scripts/build-engine.ps1 -CargoProfile dist -Jobs 2 -AllowDirty
+          if ($LASTEXITCODE) { throw 'Engine build failed' }
+      - name: Verify runtime seed and package engine
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $latest = Get-ChildItem ./vendor/suspect/build/engine -Directory | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+          $seed = Join-Path $env:RUNNER_TEMP 'classic-runtime-seed.zip'
+          Invoke-WebRequest 'https://github.com/DKSus17/Suspect/releases/download/v3.1.0/Suspect-Classic-3.1.0.zip' -OutFile $seed
+          $vswhere = Join-Path ([Environment]::GetFolderPath('ProgramFilesX86')) 'Microsoft Visual Studio/Installer/vswhere.exe'
+          $vs = & $vswhere -latest -products '*' -property installationPath
+          if (!$vs) { throw 'Visual Studio redistributables unavailable' }
+          $crt = Get-ChildItem (Join-Path $vs 'VC/Redist/MSVC') -Directory -Recurse -Filter 'Microsoft.VC*.CRT' |
+            Where-Object { $_.FullName -match '[\\/]x64[\\/]' } | Sort-Object FullName -Descending | Select-Object -First 1
+          if (!$crt) { throw 'x64 redistributables unavailable' }
+          foreach ($name in @('msvcp140.dll','vcruntime140.dll','vcruntime140_1.dll')) {
+            $signature = Get-AuthenticodeSignature -LiteralPath (Join-Path $crt.FullName $name)
+            if ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Subject -notmatch 'Microsoft') {
+              throw "Unexpected runtime signature: $name"
+            }
+          }
+          New-Item -ItemType Directory -Force release | Out-Null
+          python -B tools/build-portable.py engine --artifact $latest.FullName --seed $seed --crt $crt.FullName --upstream ./vendor/suspect --output ./release/LarpingBeer-Classic.zip --commit $env:GITHUB_SHA
+          if ($LASTEXITCODE) { throw 'Engine packaging failed' }
+          $hash = (Get-FileHash ./release/LarpingBeer-Classic.zip -Algorithm SHA256).Hash.ToLowerInvariant()
+          "LB_BUNDLED_CLASSIC_SHA256=$hash" >> $env:GITHUB_ENV
+      - name: Build launcher bound to the packaged engine
         shell: pwsh
         run: |
           & ./vendor/suspect/scripts/build-launcher.ps1
-          if ($LASTEXITCODE -ne 0) { throw 'Launcher build failed' }
-          New-Item -ItemType Directory -Force release | Out-Null
+          if ($LASTEXITCODE) { throw 'Launcher build failed' }
           Copy-Item ./vendor/suspect/dist/launcher/v3.0.1/Suspect-Launcher.exe ./release/LarpingBeer-Launcher.exe
-      - name: Test launcher guards and game inspection
-        working-directory: vendor/suspect/launcher/src-tauri
-        shell: pwsh
-        env:
-          CARGO_BUILD_JOBS: 2
-          CARGO_PROFILE_TEST_DEBUG: 0
-        run: |
-          cargo test --locked --lib uiacl:: -- --test-threads=1
-          if ($LASTEXITCODE -ne 0) { throw 'Launcher permission guards failed' }
-          $output = cargo test --locked --lib game_discovery::tests:: -- --test-threads=1 2>&1
-          $code = $LASTEXITCODE
-          $output | Out-Host
-          if ($code -ne 0 -or !($output -match '[1-9][0-9]* passed')) { throw 'Game inspection tests failed' }
-      - name: Test Classic UI and build engine
-        if: inputs.build_classic || (github.event_name == 'push' && contains(github.event.head_commit.message, '[verify-windows]'))
+      - name: Verify complete portable archive
         shell: pwsh
         run: |
-          Push-Location ./vendor/suspect/engine
-          try {
-            cargo test --locked -p suspect-ui --lib
-            if ($LASTEXITCODE -ne 0) { throw 'UI tests failed' }
-            cargo test --locked -p suspect-ingame-ui --lib
-            if ($LASTEXITCODE -ne 0) { throw 'In-game UI tests failed' }
-          } finally { Pop-Location }
-          & ./vendor/suspect/scripts/build-engine.ps1 -CargoProfile release -Jobs 2 -AllowDirty
-          if ($LASTEXITCODE -ne 0) { throw 'Engine build failed' }
-          $latest = Get-ChildItem ./vendor/suspect/build/engine -Directory | Where-Object { $_.Name -notmatch '-znver5-' } | Sort-Object LastWriteTime -Descending | Select-Object -First 1
-          & ./vendor/suspect/scripts/build-engine.ps1 -CpuTarget znver5 -CargoProfile release-znver5 -Jobs 2 -AllowDirty -Tag znver5
-          if ($LASTEXITCODE -ne 0) { throw 'Zen 5 optimized engine build failed' }
-          $zen5 = Get-ChildItem ./vendor/suspect/build/engine -Directory | Where-Object { $_.Name -match '-znver5-' } | Sort-Object LastWriteTime -Descending | Select-Object -First 1
-          ./tools/package-classic.ps1 -Artifact $latest.FullName -Zen5Artifact $zen5.FullName -Output ./release -SourceRoot ./vendor/suspect
-      - name: Create and verify artifact checksums
-        run: |
+          New-Item -ItemType Directory -Force portable | Out-Null
+          python -B tools/build-portable.py portable --launcher ./release/LarpingBeer-Launcher.exe --engine ./release/LarpingBeer-Classic.zip --output ./portable/LarpingBeer-Windows.zip
+          if ($LASTEXITCODE) { throw 'Portable packaging failed' }
+          python -B tools/build-portable.py verify ./portable/LarpingBeer-Windows.zip
+          if ($LASTEXITCODE) { throw 'Portable verification failed' }
           python -B tools/checksums.py release
-          if ($LASTEXITCODE -ne 0) { throw 'Checksum generation failed' }
+          if ($LASTEXITCODE) { throw 'Checksum generation failed' }
           python -B tools/checksums.py release --verify
-          if ($LASTEXITCODE -ne 0) { throw 'Checksum verification failed' }
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+          if ($LASTEXITCODE) { throw 'Checksum verification failed' }
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: larpingbeer-windows
           path: release/
           if-no-files-found: error
+          compression-level: 0
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: larpingbeer-production
+          path: portable/LarpingBeer-Windows.zip
+          if-no-files-found: error
+          compression-level: 0

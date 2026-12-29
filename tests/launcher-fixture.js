@@ -13,7 +13,7 @@
     mods:{mods:[{id:'example',name:'Example mod',on:true}]}};
   const engines={active:'classic',classic:{installed:true,version:'test'},native:{installed:false}};
   const calls=[];
-  window.LBFixture={calls,settings,boot,engines,picked:null,inspectionWarnings:[]};
+  window.LBFixture={calls,settings,boot,engines,picked:null,inspectionWarnings:[],found:[]};
   window.__TAURI__={
     core:{async invoke(command,args={}){
       calls.push({command,args});
@@ -29,8 +29,11 @@
           return structuredClone(settings);
         case 'preset_apply':settings.preset=args.name;return structuredClone(settings);
         case 'settings_reset':case 'settings_undo':return structuredClone(settings);
+        case 'bundled_status':return true;
+        case 'find_game':return structuredClone(LBFixture.found);
+        case 'bundled_install':engines.classic={installed:true,version:'3.0.0'};engines.active='classic';return structuredClone(engines);
         case 'inspect_game':return {path:args.path,version:'1.0.2.1',expected_version:'1.0.2.1',warnings:[...LBFixture.inspectionWarnings]};
-        case 'set_game':boot.config.game_dir=args.path;return args.path;
+        case 'set_game':boot.config.game_dir=args.path;boot.game_ok=true;return args.path;
         case 'save_config':boot.config=structuredClone(args.config);return structuredClone(boot.config);
         case 'mods_set':boot.mods.mods[0].on=args.on;return [];
         case 'get_checks':return [{code:'gpu',level:'ok',value:'Example GPU'}];

@@ -12,9 +12,7 @@ jobs:
       github.event.workflow_run.conclusion == 'success' &&
       github.event.workflow_run.event == 'push' &&
       github.event.workflow_run.head_branch == 'main' &&
-      github.event.workflow_run.head_repository.full_name == github.repository &&
-      (contains(github.event.workflow_run.head_commit.message, '[verify-windows]') ||
-       contains(github.event.workflow_run.head_commit.message, '[smoke-windows]'))
+      github.event.workflow_run.head_repository.full_name == github.repository
     runs-on: windows-latest
     timeout-minutes: 15
     steps:

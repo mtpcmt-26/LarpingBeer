@@ -1,66 +1,43 @@
 # Build and distribution
 
-## Hosted build
+## Hosted Windows build
 
-Use **Actions → Check and build → Run workflow** on GitHub. Enable
-**Also build the Windows Classic engine** for the launcher and Classic
-executable. The workflow checks preparation, builds on a hosted Windows runner
-and uploads `larpingbeer-windows` with SHA-256 checksums. A push with
-`[verify-windows]` in its commit message also builds Classic.
-A push with `[smoke-windows]` builds the launcher only. The WebView smoke
-workflow follows successful qualifying builds and uploads screenshots.
+The [Check and build](../.github/workflows/check.yml) workflow builds the Classic
+engine and launcher on Windows by default. It tests the launcher, UI and timing
+code, verifies pinned runtime files from the upstream release seed, and packages
+the supported x86-64-v3 engine. The launcher embeds the SHA-256 of its included
+engine archive. The workflow verifies the nested archive and uploads
+**larpingbeer-production** containing LarpingBeer-Windows.zip.
 
-The hosted Classic build includes an importable
-`LarpingBeer-Classic-dev.zip` with the source-built executable, build
-information and notices. It excludes third-party runtime binaries. A complete
-installation also requires the supported runtimes, obtained under their
-applicable terms. Review the launcher's runtime checks before starting.
-The upstream `scripts/package-engine.ps1` documents the pinned runtime inputs
-and produces a complete package when authorized inputs are available.
+The runtime seed is pinned by SHA-256 in tools/build-portable.py. Only the named
+SDL, DirectX, AMD and Intel runtime files and their notices are copied.
+Visual C++ app-local files come from the hosted Visual Studio redistributable
+directory and are checked for Microsoft signatures. Redistribution is subject
+to the applicable Visual Studio license terms. See
+[Microsoft’s redistribution guidance](https://learn.microsoft.com/en-us/cpp/windows/redistributing-visual-cpp-files).
+The package excludes proprietary NVIDIA libraries and game files. Optional
+features that require NVIDIA SDK files remain dependent on authorized inputs.
 
-## Source build
+The complete portable archive contains the launcher, the verified Classic
+archive, checksums and first-run instructions. The engine archive contains the
+source-built executable, runtime DLLs, build metadata, license notices and a
+link to the matching source commit. It has no development checkout.
 
-Use a disposable checkout on a build machine with Git, Python 3, Node.js,
-Windows x64, WebView2 build prerequisites and Rust 1.98.1. The upstream engine
-also requires its documented compiler and SDK prerequisites. The hosted
-workflow is the reference for the commands and toolchain.
+## Publishing
 
-```sh
-git clone --recurse-submodules https://github.com/mtpcmt-26/LarpingBeer.git
-cd LarpingBeer
-python -B -m unittest discover -s tests -v
-python -B tools/prepare.py --check
-```
+Run **Publish verified Windows portable** after successful checks and WebView
+smoke on the same current main commit. Supply a new tag matching the packaged
+Classic version and the two run IDs. The workflow verifies provenance, checks
+the actual downloaded archive and publishes it with a SHA-256 file. The release
+is unsigned unless the separate signed release process is configured.
 
-Preparation writes into the submodule in that checkout.
+## Source builds
 
-```sh
-python -B tools/prepare.py
-```
+Use Windows x64, Python 3, Node.js, the pinned Rust toolchain and the Visual
+Studio C++ build tools. Use a disposable checkout with the submodule initialized.
+Preparation changes the submodule in that checkout.
 
-On Windows, run `vendor/suspect/scripts/build-launcher.ps1`. For Classic,
-run `vendor/suspect/scripts/build-engine.ps1 -CargoProfile release -Jobs 2 -AllowDirty`.
-The generated submodule modifications are expected. The scripts and
-[workflow](../.github/workflows/check.yml) define the output locations.
-
-## Integrity and release review
-
-The workflow writes `SHA256SUMS` after building. To verify a downloaded flat
-artifact directory, run `python -B tools/checksums.py DIRECTORY --verify` from
-a trusted copy of this source. A matching hash detects corruption relative
-to the manifest. It does not establish who published the files.
-
-Before a public release, review the source and third-party notices, produce
-corresponding source including the pinned submodule and modifications,
-verify all runtime redistribution terms, and test a complete package on
-supported hardware. Publish signed artifacts and an authenticated update
-channel only after a signing key and release process have been established.
-The current workflow does not publish a release or sign binaries.
-
-## Dependencies
-
-The overlay preparation and checksum tools use the Python standard library.
-The launcher uses the upstream Tauri and Rust dependencies locked in its
-Cargo lockfile. Classic uses the upstream Rust workspace and its locked
-dependencies. WebView smoke uses Playwright Core on an ephemeral GitHub
-runner. See the upstream manifests and notices for component-specific terms.
+Run python -B tools/prepare.py --check, followed by python -B tools/prepare.py.
+The hosted workflow is the reference for building and packaging. A launcher
+built without LB_BUNDLED_CLASSIC_SHA256 cannot install a bundled engine.
+The hosted build supplies that value after packaging the engine.
