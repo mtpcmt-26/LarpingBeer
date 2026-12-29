@@ -8,6 +8,7 @@
       return !!(boot?.game_ok && selected?.installed && !selected.old);
     },
     blocked(checks){return (checks||[]).some(check=>check.level==='block');},
+    setupAllowed(r){return !!(r?.cpu_ok&&r?.writable&&Number.isFinite(r.free_gib)&&r.free_gib>=1);},
     verdict(value){
       if(!value)return 'Unknown';
       const labels={ok:'Supported',no_engine:'Engine unavailable',no_nvidia:'NVIDIA GPU required',gpu_old:'GPU too old'};

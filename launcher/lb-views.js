@@ -136,11 +136,20 @@ window.LBViews = (() => {
         }else if(position===2&&s.pending){
           body.append(el('h2','Review game folder'),pair('Folder',s.pending.path),pair('Version',s.pending.version||'Unverified'));
           for(const warning of s.pending.warnings||[])body.append(el('p',warning,'warning'));
-          const controls=el('div',null,'actions');controls.append(button('Confirm and set up',a.acceptFolder,true),button('Choose another folder',a.backSetup));body.append(controls);
+          const req=s.requirements;
+          if(req){
+            body.append(pair('Processor',req.cpu_ok?'Supported':'Classic requires x86-64-v3'),
+              pair('Data folder access',req.writable?'Writable':'Check permissions'),
+              pair('Free data storage',req.free_gib==null?'Unknown':req.free_gib+' GiB'),
+              pair('Classic graphics',LBModel.verdict(req.graphics)));
+          }
+          const needsClassic=!LBModel.launchAvailable({game_ok:true},s.engines);
+          if(needsClassic&&!LBModel.setupAllowed(req))body.append(el('p','Check the processor, data folder permissions and free storage before installing Classic.','warning'));
+          const controls=el('div',null,'actions');controls.append(button('Confirm and set up',a.acceptFolder,true,needsClassic&&!LBModel.setupAllowed(req)),button('Choose another folder',a.backSetup));body.append(controls);
         }else{
           body.append(el('h2',s.busy?'Preparing Classic':'Finish setup'),
             el('p',s.busy?'Keep LarpingBeer open while the engine is installed.':'Install the Classic engine included with this download.','muted'));
-          if(!s.busy)body.append(button('Install included engine',a.setupEngine,true,!s.bundle));
+          if(!s.busy)body.append(button('Install included engine',a.setupEngine,true,!s.bundle||!LBModel.setupAllowed(s.requirements)));
           if(!s.bundle)body.append(el('p','The complete package must be extracted beside the launcher.','warning'));
         }
         setup.append(body);root.append(setup);
@@ -176,7 +185,7 @@ window.LBViews = (() => {
         if(i.gpu||i.verdict)p.append(pair('Graphics compatibility',LBModel.verdict(i.verdict||i.gpu)));
         if(i.old)p.append(el('p','This engine is too old to launch. Check for a compatible update.','warning'));
       }
-      if(!s.engines?.classic?.installed&&s.bundle)p.append(button('Install included Classic',a.setupEngine,true));
+      if(!s.engines?.classic?.installed&&s.bundle)p.append(button('Install included Classic',a.setupEngine,true,!LBModel.setupAllowed(s.requirements)));
       if(s.boot?.updates_configured)p.append(button('Check signed releases',a.check));
       else p.append(el('p','Signed online updates are not configured for this build.','muted'));
       if(s.release){

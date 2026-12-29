@@ -56,6 +56,28 @@ async function main() {
     }
     await page.locator('#navigation [data-page="Engines"]').click();
     assert.match(await page.locator('#content').innerText(), /Engine library/);
+    // Exercise the real packaged installer against an isolated synthetic folder.
+    // The fixture executable is never run and contains no game data.
+    assert.ok(process.env.LB_SMOKE_GAME, 'Synthetic game fixture is required');
+    const setup=await page.evaluate(async folder=>{
+      const invoke=window.__TAURI__.core.invoke;
+      const status=await invoke('bundled_status');
+      const inspection=await invoke('inspect_game',{path:folder});
+      await invoke('set_game',{path:inspection.path});
+      const engines=await invoke('bundled_install');
+      const boot=await invoke('boot',{again:false});
+      window.LBState.set({boot,engines});
+      return {status,gameOk:boot.game_ok,engines,
+        installed:boot.engines.map(i=>({source:i.source,missing:i.missing}))};
+    },process.env.LB_SMOKE_GAME);
+    assert.equal(setup.status.available,true);
+    assert.equal(setup.status.cpu_ok,true);
+    assert.equal(setup.status.writable,true);
+    assert.equal(setup.gameOk,true);
+    assert.equal(setup.engines.classic.installed,true);
+    assert.ok(setup.installed.some(i=>i.source==='bundled'&&!i.missing.length));
+    assert.ok(await page.getByRole('button',{name:'Launch game'}).isEnabled());
+    console.log('Packaged engine installed and detected in isolated test data.');
     await page.goto(new URL('workspace.html', page.url()).href);
     const errors = [];
     page.on('pageerror', error => errors.push(String(error)));

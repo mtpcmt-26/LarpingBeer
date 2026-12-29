@@ -9,6 +9,9 @@
   function explain(error){
     const code=String(error);
     const messages={
+      bundle_cpu:'This processor does not support the instructions required by Classic.',
+      bundle_permissions:'LarpingBeer cannot write to its data folder. Check its permissions and try again.',
+      bundle_space:'At least 1 GiB of free space is needed in the LarpingBeer data location for setup.',
       bundle_unavailable:'The complete engine package is missing. Extract the entire download and keep the engine archive beside the launcher.',
       bundle_checksum:'The engine package could not be verified. Download the complete archive again.',
       bundle_incomplete:'The installed engine is missing required files. Check the download and try setup again.',
@@ -158,7 +161,7 @@
     try{
       await refresh();
       const bundle=await invoke('bundled_status');
-      store.set({bundle});
+      store.set({bundle:bundle.available,requirements:bundle});
       if(!store.get().boot.game_ok){
         const found=await invoke('find_game').catch(()=>[]);store.set({found});
       }

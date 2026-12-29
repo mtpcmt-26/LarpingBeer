@@ -29,7 +29,7 @@
           return structuredClone(settings);
         case 'preset_apply':settings.preset=args.name;return structuredClone(settings);
         case 'settings_reset':case 'settings_undo':return structuredClone(settings);
-        case 'bundled_status':return true;
+        case 'bundled_status':return {available:true,cpu_ok:true,writable:true,free_gib:20,graphics:'ok'};
         case 'find_game':return structuredClone(LBFixture.found);
         case 'bundled_install':engines.classic={installed:true,version:'3.0.0'};engines.active='classic';return structuredClone(engines);
         case 'inspect_game':return {path:args.path,version:'1.0.2.1',expected_version:'1.0.2.1',warnings:[...LBFixture.inspectionWarnings]};

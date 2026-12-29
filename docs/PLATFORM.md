@@ -52,3 +52,15 @@ The portable build is unsigned. Visual Studio runtime redistribution is subject
 to Microsoft's terms. Optional NVIDIA SDK files are excluded. The game,
 publisher signing key and live hardware validation are not supplied by this
 repository. Review the [security notes](SECURITY.md) before publishing.
+
+## Hosted verification evidence
+
+The Windows portable build and WebView smoke workflow record the actual
+artifact size and checksums in their logs. The browser benchmark measures
+120 status updates over seven batches using a fixture. On the verified
+9bf7613 build the median was 5.7 ms before and 0.4 ms after, with 5,760 and
+zero created elements respectively. This measures DOM updates only.
+
+The same build's WebView smoke recorded 229 ms to DOM interactive and
+244.5 ms to load. Automated navigation took 36–48 ms in that run.
+These values depend on the hosted machine and do not measure gameplay.

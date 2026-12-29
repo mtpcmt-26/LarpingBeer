@@ -13,6 +13,9 @@ $env:LARPINGBEER_HOME = Join-Path $env:RUNNER_TEMP 'lb-smoke-home'
 $env:WEBVIEW2_USER_DATA_FOLDER = Join-Path $env:RUNNER_TEMP 'lb-webview'
 $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = '--remote-debugging-port=9222'
 New-Item -ItemType Directory -Force $env:LARPINGBEER_HOME | Out-Null
+$env:LB_SMOKE_GAME = Join-Path $env:RUNNER_TEMP 'lb-synthetic-game'
+New-Item -ItemType Directory -Force $env:LB_SMOKE_GAME | Out-Null
+[IO.File]::WriteAllBytes((Join-Path $env:LB_SMOKE_GAME 'game_scarlett_master.exe'), [byte[]]@(0, 1, 2, 3))
 # Elevated WebView2 hosts ignore user-scoped environment overrides. Scope
 # the machine policy to this application's identity on the disposable runner.
 $policy = 'HKLM:\SOFTWARE\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments'
