@@ -56,6 +56,8 @@ async function main() {
     }
     await page.locator('#navigation [data-page="Engines"]').click();
     assert.match(await page.locator('#content').innerText(), /Engine library/);
+    await page.locator('#navigation [data-page="Home"]').click();
+    await page.waitForFunction(()=>LBState.get().page==='Home'&&!LBState.get().busy);
     // Exercise the real packaged installer against an isolated synthetic folder.
     // The fixture executable is never run and contains no game data.
     assert.ok(process.env.LB_SMOKE_GAME, 'Synthetic game fixture is required');
