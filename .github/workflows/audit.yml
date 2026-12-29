@@ -100,4 +100,4 @@ jobs:
           $output = cargo test --locked -p suspect-core --lib lb_qpc_tests:: 2>&1
           $code = $LASTEXITCODE
           $output | Out-Host
-          if ($code -ne 0 -or !($output -match '1 passed')) { throw 'Timestamp tests failed' }
+          if ($code -ne 0 -or !($output -match '4 passed; 0 failed')) { throw 'Timestamp tests failed' }
