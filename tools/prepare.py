@@ -237,13 +237,12 @@ fn main() {
 
 
 def extend_uiacl(text):
-    text = once(text, 'const SCRIPTS: [(&str, &str); 7]', 'const SCRIPTS: [(&str, &str); 9]')
+    text = once(text, 'const SCRIPTS: [(&str, &str); 7]', 'const SCRIPTS: [(&str, &str); 16]')
+    names = ("lb-navigation.js", "lb-stage.js", "lb-api.js", "lb-state.js",
+             "lb-details.js", "lb-views.js", "lb-app.js", "lb-scene.js", "lb-model.js")
+    entries = "".join(f', ("{name}", include_str!("../../ui/{name}"))' for name in names)
     return once(text, '("prepare.js", include_str!("../../ui/prepare.js"))];',
-                '("prepare.js", include_str!("../../ui/prepare.js")), '
-                '("lb-navigation.js", include_str!("../../ui/lb-navigation.js")), '
-                '("lb-stage.js", include_str!("../../ui/lb-stage.js"))];')
-
-
+                '("prepare.js", include_str!("../../ui/prepare.js"))' + entries + '];')
 
 def build_engine_script(text):
     return once(text, "[ValidateSet('dist', 'release')][string]$CargoProfile = 'dist',",

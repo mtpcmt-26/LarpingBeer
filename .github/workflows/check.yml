@@ -14,11 +14,12 @@ permissions:
   contents: read
 jobs:
   check:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           submodules: true
+          fetch-depth: 0
       - name: Test preparation
         run: |
           python3 -B -m unittest discover -s tests -v
@@ -32,7 +33,26 @@ jobs:
           node --check launcher/lb-details.js
           node --check launcher/lb-views.js
           node --check launcher/lb-app.js
+          node --check launcher/lb-scene.js
+          node --check launcher/lb-model.js
+          node --test tests/launcher-model.test.cjs
           python3 -c "import ast; ast.parse(open('distribution/make-release.py', encoding='utf-8').read())"
+      - name: Install browser test dependencies
+        run: |
+          npm install --prefix "$RUNNER_TEMP/lb-browser" --no-save --ignore-scripts playwright@1.55.0
+          "$RUNNER_TEMP/lb-browser/node_modules/.bin/playwright" install --with-deps chromium
+      - name: Verify launcher layouts and compare update costs
+        env:
+          LB_PLAYWRIGHT: ${{ runner.temp }}/lb-browser/node_modules/playwright
+          LB_BROWSER_ARTIFACTS: ${{ runner.temp }}/lb-browser-evidence
+        run: node tools/browser-check.cjs
+      - name: Upload browser evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: launcher-browser-evidence
+          path: ${{ runner.temp }}/lb-browser-evidence
+          if-no-files-found: warn
   windows:
     if: github.event_name == 'workflow_dispatch' || github.event_name == 'pull_request' || (github.event_name == 'push' && (contains(github.event.head_commit.message, '[verify-windows]') || contains(github.event.head_commit.message, '[smoke-windows]')))
     runs-on: windows-latest
