@@ -40,3 +40,16 @@ The Classic engine remains based on the pinned upstream implementation.
 LarpingBeer owns the launcher and its presentation rules. Further independent
 engine work should begin at narrow, tested interfaces and retain the existing
 runtime as a compatibility fallback until measured replacements exist.
+
+## Hosted measurement
+
+[Browser verification](https://github.com/mtpcmt-26/LarpingBeer/actions/runs/52442564830)
+on Ubuntu 24.04 measured 120 synchronous status updates in headless Chromium.
+The median of seven batches was 7.3 ms for the original launcher and 0.6 ms
+for the new launcher. The original created 5,760 DOM elements per batch.
+The new launcher created zero. These are fixture measurements of status
+updates and exclude gameplay, GPU utilization and frame pacing.
+
+The desktop screenshots revealed that the navigation overflowed at smaller
+window widths. The responsive navigation was subsequently tightened and wraps
+below 900 pixels. The updated layout is covered by the same browser check.

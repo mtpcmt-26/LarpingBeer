@@ -101,3 +101,17 @@ dialog::backdrop {background:#0009}
 }
 
 .glyph {fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;flex:none}
+
+/* Keep every section visible at the minimum desktop width. */
+@media(max-width:1200px) {
+  #navigation {padding-inline:12px;gap:0}
+  #navigation button {font-size:12px;gap:5px;padding:12px 8px}
+  #navigation .glyph {width:15px;height:15px}
+  #navigation button[aria-current]::after {left:8px;right:8px}
+}
+@media(max-width:900px) {
+  #navigation {flex-wrap:wrap;overflow:visible;padding:4px 12px}
+  #navigation button {border-radius:6px;padding:8px}
+  #navigation button[aria-current] {background:#302b29}
+  #navigation button[aria-current]::after {display:none}
+}
