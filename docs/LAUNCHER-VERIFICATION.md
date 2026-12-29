@@ -53,3 +53,11 @@ updates and exclude gameplay, GPU utilization and frame pacing.
 The desktop screenshots revealed that the navigation overflowed at smaller
 window widths. The responsive navigation was subsequently tightened and wraps
 below 900 pixels. The updated layout is covered by the same browser check.
+
+## Game folder inspection
+
+Folder selection performs a bounded, read-only inspection of the selected
+directory or one direct child. The launcher reports the executable format,
+manifest version and missing required files before asking to save the folder
+in launcher settings. Ambiguous selections require the exact folder. The
+inspection does not write to game files or saves.

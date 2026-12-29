@@ -314,6 +314,23 @@ def game_metadata(out):
     out["launcher/src-tauri/src/game_manifest.rs"] = (OVERLAY / "game_manifest.rs").read_bytes()
 
 
+def game_inspection(out):
+    """Register the independently owned, read-only game inspection command."""
+    path = "launcher/src-tauri/src/lib.rs"
+    lib = out[path].decode()
+    lib = once(lib, "mod game_defaults;", "mod game_defaults;\nmod game_discovery;")
+    lib = once(lib, "#[tauri::command]\nasync fn set_game(", """#[tauri::command]
+async fn inspect_game(path: String) -> Answer<game_discovery::Inspection> {
+    off(move || game_discovery::inspect(Path::new(&path))).await
+}
+
+#[tauri::command]
+async fn set_game(""")
+    lib = once(lib, "            set_game,", "            inspect_game,\n            set_game,")
+    out[path] = lib.encode()
+    out["launcher/src-tauri/src/game_discovery.rs"] = (OVERLAY / "game_discovery.rs").read_bytes()
+
+
 def ingame_brand(text):
     # Preserve the renderer API while replacing the upstream mark with the
     # three-bar LarpingBeer symbol shared by the launcher.
@@ -798,6 +815,7 @@ def plan():
     build = build_engine_script(original(build_script))
     out[build_script] = build.encode()
     game_metadata(out)
+    game_inspection(out)
     return out
 
 

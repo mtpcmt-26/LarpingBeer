@@ -74,6 +74,17 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Launcher build failed' }
           New-Item -ItemType Directory -Force release | Out-Null
           Copy-Item ./vendor/suspect/dist/launcher/v3.0.1/Suspect-Launcher.exe ./release/LarpingBeer-Launcher.exe
+      - name: Test read-only game inspection
+        working-directory: vendor/suspect/launcher/src-tauri
+        shell: pwsh
+        env:
+          CARGO_BUILD_JOBS: 2
+          CARGO_PROFILE_TEST_DEBUG: 0
+        run: |
+          $output = cargo test --locked --lib game_discovery::tests:: -- --test-threads=1 2>&1
+          $code = $LASTEXITCODE
+          $output | Out-Host
+          if ($code -ne 0 -or !($output -match '[1-9][0-9]* passed')) { throw 'Game inspection tests failed' }
       - name: Test Classic UI and build engine
         if: inputs.build_classic || (github.event_name == 'push' && contains(github.event.head_commit.message, '[verify-windows]'))
         shell: pwsh

@@ -32,7 +32,11 @@
     reload:()=>run(()=>loadPage(store.get().page)),
     folder:()=>run(async()=>{
       const path=await api.folder();if(!path)return;
-      await invoke('set_game',{path});await refresh();store.record('Game folder updated.');
+      const inspection=await invoke('inspect_game',{path});
+      const version=inspection.version||'Unverified';
+      const warnings=inspection.warnings.length?'\n\n'+inspection.warnings.join('\n'):'';
+      if(!await api.confirmAction('Use this game folder?\n'+inspection.path+'\nVersion: '+version+warnings))return;
+      await invoke('set_game',{path:inspection.path});await refresh();store.record('Game folder updated.');
     }),
     play:()=>run(async()=>{
       const checks=await invoke('get_checks');
