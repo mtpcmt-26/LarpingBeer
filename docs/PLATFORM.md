@@ -9,6 +9,12 @@ framework or remote resources. The shell reads hardware and installation data
 from the existing Rust commands. Writes require an explicit action and
 confirmation for settings, installation and launch.
 
+The interface includes a locally generated WebGL instrument with an SVG fallback.
+It renders on demand, pauses when hidden, respects reduced motion, and limits
+pixel density. Status changes update the relevant elements without rebuilding
+the page. The launcher offers direct controls for selected settings, managed
+mods, diagnostics, storage measurement and backups.
+
 The full inherited workspace remains available from each section for advanced
 controls, backup restoration, mod operations and other existing workflows.
 The workspace retains its own upstream controller and applicable licenses.
@@ -64,9 +70,10 @@ staging directory. Checksums alone do not authenticate a publisher.
 ## Performance and limitations
 
 The shell uses event-driven state and loads settings and diagnostics on demand.
-It does not continuously poll hardware. Visual effects use static gradients
-and translucent surfaces without live blur. Hosted tests can measure launcher
-navigation and synthetic CPU workloads. They cannot establish gameplay FPS,
+It does not continuously poll hardware. The browser check compares status-update
+costs against the previous launcher using the same fixture. It captures layouts
+at desktop and smaller window sizes and uploads the measurements and screenshots
+as CI artifacts. These checks do not measure gameplay. They cannot establish gameplay FPS,
 GPU utilization, frame pacing or 1% lows on a user's machine. See
 [performance evidence](PERFORMANCE.md) for measured results and limitations.
 

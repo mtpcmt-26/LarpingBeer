@@ -36,7 +36,9 @@ class PreparationTests(unittest.TestCase):
         source = ('const SCRIPTS: [(&str, &str); 7] = ['
                   '("prepare.js", include_str!("../../ui/prepare.js"))];')
         result = prepare.extend_uiacl(source)
-        self.assertIn('; 9]', result)
+        self.assertIn('; 16]', result)
+        self.assertIn('lb-scene.js', result)
+        self.assertIn('lb-model.js', result)
         self.assertIn('lb-navigation.js', result)
         self.assertIn('lb-stage.js', result)
 

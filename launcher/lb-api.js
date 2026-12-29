@@ -2,7 +2,7 @@
 'use strict';
 window.LBApi = Object.freeze({
   invoke(command, args = {}) { return window.__TAURI__.core.invoke(command, args); },
-  confirm(message) {
+  confirmAction(message) {
     const dialog=document.getElementById('confirm');
     document.getElementById('confirm-text').textContent=message;
     dialog.returnValue='cancel';
