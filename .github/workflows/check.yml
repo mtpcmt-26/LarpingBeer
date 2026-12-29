@@ -27,6 +27,11 @@ jobs:
           node --check vendor/suspect/launcher/ui/lb-navigation.js
           node --check vendor/suspect/launcher/ui/lb-stage.js
           node --check vendor/suspect/launcher/ui/app.js
+          node --check launcher/lb-api.js
+          node --check launcher/lb-state.js
+          node --check launcher/lb-views.js
+          node --check launcher/lb-app.js
+          python3 -c "import ast; ast.parse(open('distribution/make-release.py', encoding='utf-8').read())"
   windows:
     if: github.event_name == 'workflow_dispatch' || github.event_name == 'pull_request' || (github.event_name == 'push' && (contains(github.event.head_commit.message, '[verify-windows]') || contains(github.event.head_commit.message, '[smoke-windows]')))
     runs-on: windows-latest

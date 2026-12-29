@@ -1,0 +1,65 @@
+name: Prepare and publish signed release
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing version tag
+        required: true
+        type: string
+      build_run:
+        description: Successful full Windows build run ID
+        required: true
+        type: string
+      smoke_run:
+        description: Successful WebView smoke run ID
+        required: true
+        type: string
+permissions:
+  contents: write
+  actions: read
+jobs:
+  publish:
+    environment: release-signing
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ inputs.tag }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Validate build provenance and download
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ inputs.tag }}
+          BUILD: ${{ inputs.build_run }}
+          SMOKE: ${{ inputs.smoke_run }}
+        run: |
+          set -euo pipefail
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ && "$BUILD" =~ ^[0-9]+$ && "$SMOKE" =~ ^[0-9]+$ ]]
+          sha=$(git rev-parse HEAD)
+          for pair in "$BUILD:.github/workflows/check.yml" "$SMOKE:.github/workflows/webview-smoke.yml"; do
+            id=${pair%%:*}; path=${pair#*:}
+            gh api "repos/$GH_REPO/actions/runs/$id" | jq -e --arg sha "$sha" --arg path "$path" --arg repo "$GH_REPO" \
+              '.head_sha == $sha and .path == $path and .conclusion == "success" and .head_repository.full_name == $repo' >/dev/null
+          done
+          gh run download "$BUILD" --name larpingbeer-windows --dir incoming
+          python3 tools/checksums.py incoming --verify
+      - name: Sign metadata
+        env:
+          LB_SIGNING_KEY: ${{ secrets.LB_SIGNING_KEY }}
+          TAG: ${{ inputs.tag }}
+          SERIAL: ${{ github.run_id }}
+        run: |
+          python3 -m pip install cryptography==45.0.7
+          python3 -m unittest discover -s distribution -p 'test_*.py'
+          python3 distribution/make-release.py --source incoming --output assets --tag "$TAG" --serial "$SERIAL"
+      - name: Create draft prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          gh release create "$TAG" assets/* --verify-tag --draft --prerelease --title "LarpingBeer $TAG" \
+            --notes "Signed development release. Review hardware validation and dependency requirements before promoting to stable."

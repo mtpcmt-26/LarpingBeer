@@ -21,6 +21,12 @@ async function main() {
       if (!page) await new Promise(resolve => setTimeout(resolve, 500));
     }
     assert.ok(page, 'Launcher WebView did not appear');
+    await page.waitForSelector('#navigation [data-page="Home"]', { timeout: 45000 });
+    await page.waitForSelector('#content .hero', { timeout: 45000 });
+    assert.match(await page.locator('#title').innerText(), /Home/);
+    await page.locator('#navigation [data-page="Engines"]').click();
+    assert.match(await page.locator('#content').innerText(), /Engine library/);
+    await page.goto(new URL('workspace.html', page.url()).href);
     const errors = [];
     page.on('pageerror', error => errors.push(String(error)));
     try { await page.waitForSelector('#nav .lb-navigation', { timeout: 45000 }); }

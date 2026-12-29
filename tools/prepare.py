@@ -695,26 +695,46 @@ def plan():
         raise ValueError("Unexpected upstream revision " + head)
     out = {}
     ui = "launcher/ui/"
-    out[ui + "index.html"] = render_index(original(ui + "index.html")).encode()
+    workspace = render_index(original(ui + "index.html"))
+    workspace = once(workspace, "</body>", '<a class="lb-return" href="index.html">← LarpingBeer Home</a>\n</body>')
+    out[ui + "workspace.html"] = workspace.encode()
+    for source in (ROOT / "launcher").iterdir():
+        if source.is_file():
+            out[ui + source.name] = source.read_bytes()
     app = original(ui + "app.js")
     app = once(app, "    S.update = next;", "    next.launcher_newer = false;\n    S.update = next;")
     app = once(app, "'GitHub · DKSus17/Suspect'", "'Upstream engine · DKSus17/Suspect'")
     app = once(app, "document.querySelector('.vs-menu')?.focus", "$('music-key')?.focus")
     app = once(app, "classic: 'SUSPECT CLASSIC'", "classic: 'LARPINGBEER CLASSIC'")
+    app = once(app, "  await go('play');\n  $('splash').classList.add('gone');",
+        "  const section = new URLSearchParams(location.search).get('section');\n"
+        "  await go(['graphics','performance','versions','mods','saves','storage','diag','settings'].includes(section) ? section : 'play');\n"
+        "  $('splash').classList.add('gone');")
     out[ui + "app.js"] = app.encode()
     for source, target in [("navigation.js", "lb-navigation.js"), ("stage.js", "lb-stage.js"),
                            ("theme.css", "lb-theme.css")]:
         out[ui + target] = (OVERLAY / source).read_bytes()
     libpath = "launcher/src-tauri/src/lib.rs"
     lib = original(libpath)
-    for name, args in [("launcher_update", "app: AppHandle"),
-                       ("launcher_twin_replace", ""), ("launcher_rename", "app: AppHandle")]:
+    for name, args in [("launcher_twin_replace", ""), ("launcher_rename", "app: AppHandle")]:
         lib = disable_command(lib, name, args)
     lib = once(lib, "launcher_rename: program.as_deref().is_some_and(selfupdate::renamable),",
                "launcher_rename: false,")
     lib = once(lib, "launcher_twin: program.as_deref().and_then(|own| selfupdate::twin(own, VERSION, &selfupdate::version_of))\n            .map(|(file, version)| Twin { name: file.file_name().unwrap_or_default().to_string_lossy().into_owned(), version }),",
                "launcher_twin: None,")
     out[libpath] = lib.encode()
+    update_path = "launcher/src-tauri/src/update.rs"
+    update = original(update_path)
+    update = update.replace("https://github.com/DKSus17/Suspect/releases/", "https://github.com/mtpcmt-26/LarpingBeer/releases/")
+    update = once(update, 'pub const PROJECT: &str = "victory-suspect";', 'pub const PROJECT: &str = "larpingbeer";')
+    update = once(update, '(file == format!("Suspect-Classic-{version}.zip") || file == format!("VIctory-Suspect-Engine-{version}.zip"))',
+                  '(file == format!("LarpingBeer-Classic-{version}.zip") || file == format!("Suspect-Classic-{version}.zip") || file == format!("VIctory-Suspect-Engine-{version}.zip"))')
+    update = once(update, 'home::LAUNCHER_NAMES.contains(&file) && r.runtime.is_none()',
+                  '(home::LAUNCHER_NAMES.contains(&file) || file == "LarpingBeer-Launcher.exe") && r.runtime.is_none()')
+    out[update_path] = update.encode()
+    out["launcher/src-tauri/update-keys.txt"] = (ROOT / "distribution/update-keys.txt").read_bytes()
+    out["launcher/src-tauri/engine-release.json"] = b"{}"
+    out["launcher/src-tauri/native-release.json"] = b"{}"
     preview_path = "launcher/ui-preview/pages.test.mjs"
     preview = original(preview_path)
     preview = once(preview, "same.words.v_news_both[0]", "same.words.v_news_engine[0]")

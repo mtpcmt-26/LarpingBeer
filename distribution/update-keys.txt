@@ -1,0 +1,2 @@
+# Add the hex-encoded Ed25519 public key for the LarpingBeer release signer here.
+# No publisher key is configured yet. Never commit a private key.
