@@ -11,7 +11,7 @@
     if (store.get().busy) return;
     store.set({busy:true,message:''});
     try { await fn(); } catch(e) { store.set({message:'Operation failed: '+String(e)}); }
-    finally { store.set({busy:false}); }
+    finally { store.set({busy:false,progress:null}); }
   }
   const actions={
     navigate(page) {
@@ -74,7 +74,8 @@
     }),
     workspace:api.workspace
   };
-  store.subscribe(s=>window.LBViews.render(s,actions));
+  store.subscribe((s,patch)=>window.LBViews.render(s,actions,patch));
+  document.getElementById('cancel-transfer').addEventListener('click',()=>invoke('cancel_download').catch(e=>store.set({message:String(e)})));
   for (const [id,method] of [['minimize','minimize'],['maximize','toggleMaximize'],['close','close']])
     document.getElementById(id).addEventListener('click',()=>api.windowAction(method).catch(e=>store.set({message:String(e)})));
   document.querySelector('header').addEventListener('mousedown',e=>{

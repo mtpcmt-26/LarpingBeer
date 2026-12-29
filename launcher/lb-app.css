@@ -29,3 +29,5 @@ h1,h2,p{margin:0}h1{font-size:clamp(30px,4vw,50px);letter-spacing:-.055em;line-h
 dialog{color:var(--text);background:var(--surface);border:1px solid var(--line);border-radius:16px;max-width:420px;padding:24px}dialog::backdrop{background:#0009}
 
 .setting-row{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:8px;border-top:1px solid var(--line);padding:12px 0}.setting-row strong,.setting-row p{grid-column:1/-1}.setting-row input,.setting-row select{font:inherit;color:var(--text);background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:8px;min-width:0}summary{cursor:pointer;font-weight:650}
+
+#transfer:not([hidden]){display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 16px;margin-bottom:16px;border:1px solid var(--line);border-radius:10px;background:var(--surface)}

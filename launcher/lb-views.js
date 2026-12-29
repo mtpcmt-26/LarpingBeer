@@ -31,7 +31,12 @@ window.LBViews = (() => {
       if (b.dataset.page===state.page) b.setAttribute('aria-current','page'); else b.removeAttribute('aria-current');
     }
   }
-  function render(s,a) {
+  function render(s,a,patch={}) {
+    const transfer=document.getElementById('transfer');
+    transfer.hidden=!s.progress;
+    document.getElementById('transfer-text').textContent=s.progress || '';
+    if (Object.keys(patch).every(k=>k==='progress')) return;
+    if (Object.keys(patch).every(k=>k==='release') && !['Home','Engines'].includes(s.page)) return;
     nav(s,a);
     document.getElementById('title').textContent=s.page;
     document.getElementById('notice').textContent=s.message || '';
@@ -77,7 +82,6 @@ window.LBViews = (() => {
         else c.append(el('p','No compatible Classic release was offered.','muted'));
         if (s.release.launcher_newer) c.append(button('Update launcher',a.launcherUpdate,true,s.busy));
       }
-      if (s.progress) c.append(el('p',s.progress,'hint'));
       root.append(c);
     } else if (s.page==='Graphics' || s.page==='Performance') {
       const c=card(s.page+' controls','Preset changes are applied only after confirmation. Hardware support varies.');

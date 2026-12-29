@@ -25,6 +25,35 @@ async function main() {
     await page.waitForSelector('#content .hero', { timeout: 45000 });
     await page.waitForSelector('#content[aria-busy="false"]', { timeout: 45000 });
     assert.match(await page.locator('#title').innerText(), /Home/);
+    const metrics = await page.evaluate(() => {
+      const nav=performance.getEntriesByType('navigation')[0];
+      return {domInteractiveMs:nav?.domInteractive ?? null, loadMs:nav?.loadEventEnd ?? null};
+    });
+    const navigationMs=[];
+    for (let i=0;i<10;i++) {
+      const target=i%2===0?'Engines':'Home';
+      const start=Date.now();
+      await page.locator('#navigation [data-page="'+target+'"]').click();
+      await page.waitForFunction(name=>document.getElementById('title').textContent===name,target);
+      navigationMs.push(Date.now()-start);
+    }
+    metrics.navigationAutomationMs=navigationMs;
+    const cdp=await page.context().newCDPSession(page);
+    try {
+      await cdp.send('Performance.enable');
+      const read=async()=>Object.fromEntries((await cdp.send('Performance.getMetrics')).metrics.map(x=>[x.name,x.value]));
+      const before=await read();
+      await new Promise(resolve=>setTimeout(resolve,3000));
+      const after=await read();
+      metrics.idleSample={seconds:3,taskSeconds:after.TaskDuration-before.TaskDuration,
+        scriptSeconds:after.ScriptDuration-before.ScriptDuration,jsHeapBytes:after.JSHeapUsedSize};
+    } catch(e) { metrics.idleSampleUnavailable=String(e); }
+    finally { await cdp.detach(); }
+    console.log('LB launcher metrics '+JSON.stringify(metrics));
+    if (process.env.LB_SMOKE_ARTIFACTS) {
+      fs.mkdirSync(process.env.LB_SMOKE_ARTIFACTS,{recursive:true});
+      fs.writeFileSync(path.join(process.env.LB_SMOKE_ARTIFACTS,'launcher-metrics.json'),JSON.stringify(metrics,null,2));
+    }
     await page.locator('#navigation [data-page="Engines"]').click();
     assert.match(await page.locator('#content').innerText(), /Engine library/);
     await page.goto(new URL('workspace.html', page.url()).href);
