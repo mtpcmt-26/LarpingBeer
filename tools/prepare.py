@@ -241,8 +241,23 @@ def extend_uiacl(text):
     names = ("lb-navigation.js", "lb-stage.js", "lb-api.js", "lb-state.js",
              "lb-details.js", "lb-views.js", "lb-app.js", "lb-scene.js", "lb-model.js")
     entries = "".join(f', ("{name}", include_str!("../../ui/{name}"))' for name in names)
-    return once(text, '("prepare.js", include_str!("../../ui/prepare.js"))];',
+    text = once(text, '("prepare.js", include_str!("../../ui/prepare.js"))];',
                 '("prepare.js", include_str!("../../ui/prepare.js"))' + entries + '];')
+    # The owned shell invokes commands through its own bridge. Check those
+    # names against the same handler list as the inherited workspace.
+    check = '''    for (n, line) in code_lines(include_str!("../../ui/lb-app.js")) {
+        for name in line.split("invoke('").skip(1).filter_map(|rest| rest.split(char::from(39)).next()) {
+            if commands.contains(name) {
+                asked.insert(name);
+            } else {
+                unknown.push(format!("lb-app.js:{n}: {name}"));
+            }
+        }
+    }
+'''
+    anchor = '    assert!(unknown.is_empty(), "no such command: {unknown:#?}");'
+    return once(text, anchor, check + anchor)
+
 
 def build_engine_script(text):
     return once(text, "[ValidateSet('dist', 'release')][string]$CargoProfile = 'dist',",
