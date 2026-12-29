@@ -456,15 +456,17 @@ def flight_timing(text):
         "}",
         "static LAST_CPU_TICKS: AtomicU64 = AtomicU64::new(0);\n\n"
         "pub fn last_cpu_ms() -> f32 {\n"
-        "    (qpc_to_us(LAST_CPU_TICKS.load(Ordering::Relaxed), qpc_freq())\n"
-        "        .min(u64::from(u32::MAX)) as f32) / 1000.0\n"
+        "    ticks_to_cpu_us(LAST_CPU_TICKS.load(Ordering::Relaxed), qpc_freq()) as f32 / 1000.0\n"
         "}\n\n"
         "fn cpu_delta_ticks(prev: u64, call: u64) -> u64 {\n"
         "    if prev != 0 && call > prev { call - prev } else { 0 }\n"
         "}\n\n"
+        "fn ticks_to_cpu_us(ticks: u64, freq: u64) -> u32 {\n"
+        "    ((u128::from(ticks) * 1_000_000) / u128::from(freq.max(1))).min(u128::from(u32::MAX)) as u32\n"
+        "}\n\n"
         "#[cfg(test)]\n"
         "fn cpu_us(prev: u64, call: u64, freq: u64) -> u32 {\n"
-        "    qpc_to_us(cpu_delta_ticks(prev, call), freq).min(u64::from(u32::MAX)) as u32\n"
+        "    ticks_to_cpu_us(cpu_delta_ticks(prev, call), freq)\n"
         "}")
     text = once(text,
         "let present_id = ACTIVE.present_id.fetch_add(1, Ordering::Relaxed) + 1;",
