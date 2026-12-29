@@ -659,7 +659,8 @@ mod lb_qpc_tests {
         assert_eq!(cpu_delta_ticks(1_000, 0), 0);
         assert_eq!(cpu_delta_ticks(42_000, 1_000), 0);
         assert_eq!(cpu_delta_ticks(1_000, 42_000), 41_000);
-        assert_eq!(qpc_to_us(cpu_delta_ticks(1, u64::MAX), 1_000_000), u32::MAX as u64);
+        assert_eq!(ticks_to_cpu_us(cpu_delta_ticks(1, u64::MAX), 1_000_000), u32::MAX);
+        assert_eq!(ticks_to_cpu_us(u64::MAX, 1), u32::MAX);
     }
 }
 '''
