@@ -117,7 +117,12 @@ dialog {color:var(--text);background:var(--surface);border:1px solid var(--line-
 dialog p {margin-top:12px;white-space:pre-line;overflow-wrap:anywhere}
 dialog::backdrop {background:#0009}
 .lb-return {position:fixed;bottom:8px;left:12px;z-index:1000;background:var(--raised);color:var(--accent);border:1px solid var(--line);border-radius:var(--radius);padding:7px 12px;text-decoration:none}
-@media(max-width:850px) {
+@media(max-width:1050px) {
+  #navigation {width:166px;padding-inline:8px}
+  main {padding-inline:24px}
+  .launch-console {grid-template-columns:minmax(180px,1fr) minmax(210px,.9fr)}
+}
+@media(max-width:700px) {
   .workspace {flex-direction:column}
   #navigation {width:auto;display:flex;gap:14px;overflow-x:auto;overflow-y:hidden;padding:5px 12px;border-right:0;border-bottom:1px solid var(--line)}
   .nav-group,.nav-group + .nav-group {display:flex;align-items:center;gap:2px;margin:0}

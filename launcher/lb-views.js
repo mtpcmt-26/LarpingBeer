@@ -107,7 +107,7 @@ window.LBViews = (() => {
     const info=s.engines?.[active]||{};
     const engine=active==='classic'?'LarpingBeer Classic':'Suspect Native';
     if(s.page==='Home'||s.page==='Play') {
-      if(!LBModel.launchAvailable(b,s.engines)||(s.setupStep==='validate'&&s.pending)){
+      if(!LBModel.launchAvailable(b,s.engines)||['find','validate'].includes(s.setupStep)){
         const setup=el('section',null,'setup-workspace');
         const steps=['Welcome','Find game','Validate','Set up','Ready'];
         const position={welcome:0,find:1,validate:2,setup:3,ready:4}[s.setupStep]??0;
