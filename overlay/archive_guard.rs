@@ -145,6 +145,87 @@ fn validate(zip: &mut zip::ZipArchive<fs::File>, max_files: usize, max_bytes: u6
     Ok(())
 }
 
+
+/// Resolve existing ancestors before creating a staging path. Reject overlap
+/// before callers remove a previous staging directory.
+pub(crate) fn separate_paths(from: &Path, to: &Path) -> Result<(), String> {
+    if to.components().any(|c| matches!(c, std::path::Component::ParentDir)) {
+        return Err("parent components are not allowed in staging paths".into());
+    }
+    let source_meta = fs::symlink_metadata(from).map_err(|e| e.to_string())?;
+    if !ordinary(&source_meta) || !source_meta.is_dir() { return Err("unsafe source directory".into()); }
+    let source = fs::canonicalize(from).map_err(|e| e.to_string())?;
+    let absolute = std::path::absolute(to).map_err(|e| e.to_string())?;
+    let mut existing = absolute.as_path();
+    let mut missing = Vec::new();
+    loop {
+        match fs::symlink_metadata(existing) {
+            Ok(_) => break,
+            Err(e) if e.kind() == io::ErrorKind::NotFound => {
+                missing.push(existing.file_name().ok_or("invalid staging path")?.to_os_string());
+                existing = existing.parent().ok_or("invalid staging path")?;
+            }
+            Err(e) => return Err(e.to_string()),
+        }
+    }
+    let mut target = fs::canonicalize(existing).map_err(|e| e.to_string())?;
+    for part in missing.iter().rev() { target.push(part); }
+    #[cfg(windows)]
+    let (source, target) = (
+        std::path::PathBuf::from(source.to_string_lossy().to_lowercase()),
+        std::path::PathBuf::from(target.to_string_lossy().to_lowercase()),
+    );
+    if source.starts_with(&target) || target.starts_with(&source) {
+        return Err("source and staging directories overlap".into());
+    }
+    Ok(())
+}
+
+/// Copy an ordinary directory into a new staging directory without overwriting
+/// existing files. The caller owns cleanup of a failed staging operation.
+pub(crate) fn copy_tree(from: &Path, to: &Path) -> Result<(), String> {
+    fn copy(from: &Path, to: &Path, depth: usize, left: &mut usize) -> Result<(), String> {
+        if depth > 64 { return Err("directory nesting exceeds limit".into()); }
+        let meta = fs::symlink_metadata(from).map_err(|e| e.to_string())?;
+        if !ordinary(&meta) || !meta.is_dir() { return Err("unsafe source directory".into()); }
+        fs::create_dir(to).map_err(|e| e.to_string())?;
+        for entry in fs::read_dir(from).map_err(|e| e.to_string())? {
+            let entry = entry.map_err(|e| e.to_string())?;
+            if *left == 0 { return Err("too many files".into()); }
+            *left -= 1;
+            let meta = fs::symlink_metadata(entry.path()).map_err(|e| e.to_string())?;
+            if !ordinary(&meta) { return Err("link or reparse point in source".into()); }
+            let target = to.join(entry.file_name());
+            if meta.is_dir() {
+                copy(&entry.path(), &target, depth + 1, left)?;
+            } else if meta.is_file() {
+                let mut options = fs::OpenOptions::new();
+                options.read(true);
+                #[cfg(windows)]
+                {
+                    use std::os::windows::fs::OpenOptionsExt;
+                    // Open the reparse point itself and deny concurrent writes.
+                    options.custom_flags(0x00200000).share_mode(1);
+                }
+                let mut input = options.open(entry.path()).map_err(|e| e.to_string())?;
+                let opened = input.metadata().map_err(|e| e.to_string())?;
+                if !ordinary(&opened) || !opened.is_file() { return Err("unsafe source file".into()); }
+                let mut output = fs::OpenOptions::new().write(true).create_new(true).open(&target)
+                    .map_err(|e| e.to_string())?;
+                let written = io::copy(&mut (&mut input).take(opened.len().saturating_add(1)), &mut output)
+                    .map_err(|e| e.to_string())?;
+                if written != opened.len() { return Err("source file changed during copy".into()); }
+                output.set_permissions(opened.permissions()).map_err(|e| e.to_string())?;
+            } else { return Err("unsupported source file".into()); }
+        }
+        Ok(())
+    }
+    separate_paths(from, to)?;
+    if fs::symlink_metadata(to).is_ok() { return Err("staging directory already exists".into()); }
+    if let Some(parent) = to.parent() { fs::create_dir_all(parent).map_err(|e| e.to_string())?; }
+    copy(from, to, 0, &mut 100_000)
+}
+
 pub(crate) fn validate_file(file: &Path, max_files: usize, max_bytes: u64) -> Result<(), String> {
     let mut zip = open(file, max_files)?;
     validate(&mut zip, max_files, max_bytes)
@@ -273,6 +354,38 @@ mod tests {
         zip64[end + 8..end + 12].fill(0xff);
         fs::write(&path, zip64).unwrap();
         assert!(open(&path, 10).is_err());
+    }
+
+
+    #[test]
+    fn copy_rejects_overlap_and_existing_destination() {
+        let scratch = Scratch::new("lb-copy-overlap");
+        let root = &scratch.0.root;
+        let source = root.join("source");
+        fs::create_dir(&source).unwrap();
+        fs::write(source.join("data"), b"original").unwrap();
+        assert!(separate_paths(&source, &source.join("nested/stage")).is_err());
+        assert!(separate_paths(&source, root).is_err());
+        assert!(copy_tree(&source, &source.join("nested")).is_err());
+        let stage = root.join("stage");
+        copy_tree(&source, &stage).unwrap();
+        assert_eq!(fs::read(stage.join("data")).unwrap(), b"original");
+        assert!(copy_tree(&source, &stage).is_err());
+        assert_eq!(fs::read(source.join("data")).unwrap(), b"original");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn copy_rejects_symlinks() {
+        use std::os::unix::fs::symlink;
+        let scratch = Scratch::new("lb-copy-link");
+        let root = &scratch.0.root;
+        let source = root.join("source");
+        fs::create_dir(&source).unwrap();
+        fs::write(root.join("outside"), b"private").unwrap();
+        symlink(root.join("outside"), source.join("link")).unwrap();
+        assert!(copy_tree(&source, &root.join("stage")).is_err());
+        assert!(!root.join("stage/link").exists());
     }
 
     #[cfg(unix)]

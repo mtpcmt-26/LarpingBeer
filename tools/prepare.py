@@ -758,6 +758,12 @@ def archive_safety(out):
     source = once(source, "    if !std::fs::symlink_metadata(part).is_ok_and(|m| m.is_dir()) {",
         """    if !crate::archive_guard::ordinary_tree(part)
         || crate::archive_guard::validate_file(zip, 20_000, 3 * DOWNLOAD_MOST).is_err() {""")
+    source = substitute(source, r"^pub fn copy_tree\(from: &Path, to: &Path\) -> Result<\(\), String> \{.*?^\}",
+        """pub fn copy_tree(from: &Path, to: &Path) -> Result<(), String> {
+    crate::archive_guard::copy_tree(from, to)
+}""")
+    source = once(source, "    clear(&part)?;\n    let done = copy_tree(from, &part)",
+        "    crate::archive_guard::separate_paths(from, &part)?;\n    clear(&part)?;\n    let done = copy_tree(from, &part)")
     source = once(source, "            std::io::copy(&mut f, &mut h).ok()?;",
         """            let expected = f.size();
             let read = std::io::copy(&mut std::io::Read::take(&mut f, expected.saturating_add(1)), &mut h).ok()?;
