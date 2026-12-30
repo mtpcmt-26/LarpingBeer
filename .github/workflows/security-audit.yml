@@ -24,7 +24,21 @@ jobs:
         run: |
           python3 -B -m unittest discover -s tests -p 'test_audit_deps.py' -v
           python3 -B tools/prepare.py
+      - name: Format archive guard for review
+        run: |
+          rustup toolchain install 1.98.1 --profile minimal --component rustfmt
+          cp overlay/archive_guard.rs "$RUNNER_TEMP/archive_guard.rs"
+          rustfmt +1.98.1 --edition 2021 "$RUNNER_TEMP/archive_guard.rs"
+      - name: Upload formatted archive guard
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: formatted-archive-guard
+          path: ${{ runner.temp }}/archive_guard.rs
+          if-no-files-found: error
+      - name: Check archive guard formatting
+        run: rustfmt +1.98.1 --edition 2021 --check overlay/archive_guard.rs
       - name: Check lockfiles against OSV
+        if: always()
         run: |
           python3 -B tools/audit-deps.py vendor/suspect/launcher/src-tauri/Cargo.lock vendor/suspect/engine/Cargo.lock --report "$RUNNER_TEMP/dependency-audit.json"
       - name: Retain advisory results
