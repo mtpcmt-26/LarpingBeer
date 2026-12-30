@@ -773,6 +773,8 @@ def archive_safety(out):
         '        let mut z = crate::archive_guard::open(from, 20_000).map_err(|_| "not_engine")?;')
     source = once(source, 'zip::ZipArchive::new(open(zip)?).ok()?',
                   'crate::archive_guard::open(zip, 20_000).ok()?')
+    source = once(source, '.replace("DKSus17/Suspect", "other/other")',
+                  '.replace("mtpcmt-26/LarpingBeer", "other/other")')
     out[update] = source.encode()
     saves = "launcher/src-tauri/src/saves.rs"
     source = original(saves)
@@ -784,12 +786,52 @@ def archive_safety(out):
     mods = "launcher/src-tauri/src/mods/add.rs"
     source = original(mods)
     source = once(source, '    let mut zip = zip::ZipArchive::new(file).map_err(broken)?;',
-                  '    let mut zip = crate::archive_guard::open(path, MOST).map_err(Error::Zip)?;')
+                  """    let mut zip = crate::archive_guard::open(path, MOST).map_err(|e| match e.as_str() {
+        "duplicate ZIP entries" => Error::Twice(name.clone()),
+        "archive has too many entries" => Error::Many,
+        _ => Error::Zip(e),
+    })?;""")
     source = once(source, """        crate::update::copy_tree(from, to).map_err(|e| {
             let _ = fs::remove_dir_all(to);
             std::io::Error::other(e)
         })?;""", """        crate::update::copy_tree(from, to).map_err(std::io::Error::other)?;""")
     out[mods] = source.encode()
+
+
+
+def regression_compatibility(out):
+    """Adapt upstream fixtures to our renamed paths and Windows path aliases."""
+    path = "launcher/src-tauri/src/home/place/tests.rs"
+    source = original(path)
+    source = once(source, 'Err("SUSPECT_HOME must be an absolute folder".into())',
+                  'Err("LARPINGBEER_HOME must be an absolute folder".into())')
+    source = once(source, 'Err("VICTORY_SUSPECT_HOME must be an absolute folder".into())',
+                  'Err("LARPINGBEER_LEGACY_HOME must be an absolute folder".into())')
+    out[path] = source.encode()
+    path = "launcher/src-tauri/src/mods.rs"
+    source = original(path)
+    source = once(source, 'local.join("VIctorySuspect/mods/there.asi")',
+                  'local.join(home::FOLDER_BEFORE).join("mods/there.asi")')
+    if source.count('local.join("VIctorySuspect")') != 2:
+        raise ValueError("Unexpected legacy mod fixtures")
+    out[path] = source.replace('local.join("VIctorySuspect")', 'local.join(home::FOLDER_BEFORE)').encode()
+    path = "launcher/src-tauri/src/shortcut.rs"
+    source = original(path)
+    source = substitute(source, r"^fn same\(a: &Path, b: &Path\) -> bool \{.*?^\}",
+        """fn same(a: &Path, b: &Path) -> bool {
+    fn normalized(path: &Path) -> PathBuf {
+        std::fs::canonicalize(path).or_else(|_| {
+            let parent = path.parent().ok_or_else(|| std::io::Error::other("no parent"))?;
+            let name = path.file_name().ok_or_else(|| std::io::Error::other("no name"))?;
+            std::fs::canonicalize(parent).map(|p| p.join(name))
+        }).unwrap_or_else(|_| path.to_path_buf())
+    }
+    normalized(a).as_os_str().to_string_lossy().to_lowercase()
+        == normalized(b).as_os_str().to_string_lossy().to_lowercase()
+}""")
+    source = once(source, '        assert_eq!((link.args.as_str(), link.folder.as_path()), (ARG, exe.parent().unwrap()));',
+                  '        assert_eq!(link.args, ARG);\n        assert!(same(&link.folder, exe.parent().unwrap()));')
+    out[path] = source.encode()
 
 
 def system_tool_safety(out):
@@ -935,6 +977,7 @@ def plan():
     game_inspection(out)
     archive_safety(out)
     system_tool_safety(out)
+    regression_compatibility(out)
     return out
 
 

@@ -1,32 +1,61 @@
 // SPDX-License-Identifier: MIT
 //! Extract untrusted ZIPs into a new or empty staging directory.
-use std::{collections::BTreeMap, fs, io::{self, Read, Seek, SeekFrom, Write}, path::Path};
+use std::{
+    collections::BTreeMap,
+    fs,
+    io::{self, Read, Seek, SeekFrom, Write},
+    path::Path,
+};
 
 fn ordinary(meta: &fs::Metadata) -> bool {
     #[cfg(windows)]
     {
         use std::os::windows::fs::MetadataExt;
-        if meta.file_attributes() & 0x400 != 0 { return false; }
+        if meta.file_attributes() & 0x400 != 0 {
+            return false;
+        }
     }
     !meta.file_type().is_symlink()
 }
 
 fn valid_component(s: &str) -> bool {
-    if s.is_empty() || s == "." || s == ".." || (s.ends_with('.') || s.ends_with(' '))
-        || s.chars().any(|c| c.is_control() || "<>:\"\\|?*".contains(c)
-            || matches!(c, '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')) {
+    if s.is_empty()
+        || s == "."
+        || s == ".."
+        || (s.ends_with('.') || s.ends_with(' '))
+        || s.chars().any(|c| {
+            c.is_control()
+                || "<>:\"\\|?*".contains(c)
+                || matches!(c, '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
+        })
+    {
         return false;
     }
-    let stem = s.split('.').next().unwrap_or("").trim_end_matches(' ').to_ascii_uppercase();
+    let stem = s
+        .split('.')
+        .next()
+        .unwrap_or("")
+        .trim_end_matches(' ')
+        .to_ascii_uppercase();
     if stem.rsplit_once('~').is_some_and(|(prefix, suffix)| {
-        !prefix.is_empty() && prefix.len() + suffix.len() < 8
-            && !suffix.is_empty() && suffix.bytes().all(|b| b.is_ascii_digit())
-    }) { return false; }
-    !matches!(stem.as_str(), "CON" | "PRN" | "AUX" | "NUL" | "CONIN$" | "CONOUT$")
-        && !["COM", "LPT"].iter().any(|prefix| {
-            stem.strip_prefix(*prefix).is_some_and(|n|
-                matches!(n, "0" | "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" | "¹" | "²" | "³"))
+        !prefix.is_empty()
+            && prefix.len() + suffix.len() < 8
+            && !suffix.is_empty()
+            && suffix.bytes().all(|b| b.is_ascii_digit())
+    }) {
+        return false;
+    }
+    !matches!(
+        stem.as_str(),
+        "CON" | "PRN" | "AUX" | "NUL" | "CONIN$" | "CONOUT$"
+    ) && !["COM", "LPT"].iter().any(|prefix| {
+        stem.strip_prefix(*prefix).is_some_and(|n| {
+            matches!(
+                n,
+                "0" | "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" | "¹" | "²" | "³"
+            )
         })
+    })
 }
 
 // Record implicit directories as well as explicit entries. Windows treats
@@ -36,15 +65,23 @@ struct Names(BTreeMap<String, (String, bool, bool)>);
 
 impl Names {
     fn add(&mut self, name: &str, directory: bool) -> Result<(), String> {
-        let name = if directory { name.strip_suffix('/').unwrap_or(name) } else { name };
-        if name.len() > 1024 { return Err("archive name too long".into()); }
+        let name = if directory {
+            name.strip_suffix('/').unwrap_or(name)
+        } else {
+            name
+        };
+        if name.len() > 1024 {
+            return Err("archive name too long".into());
+        }
         let parts: Vec<_> = name.split('/').collect();
         if parts.len() > 64 || !parts.iter().all(|p| valid_component(p)) {
             return Err("unsafe archive name".into());
         }
         let mut path = String::new();
         for (i, part) in parts.iter().enumerate() {
-            if i != 0 { path.push('/'); }
+            if i != 0 {
+                path.push('/');
+            }
             path.push_str(part);
             let explicit = i + 1 == parts.len();
             let dir = !explicit || directory;
@@ -53,7 +90,9 @@ impl Names {
                 if *spelling != path || *was_dir != dir || (explicit && *was_explicit) {
                     return Err("duplicate or conflicting archive name".into());
                 }
-                if explicit { *was_explicit = true; }
+                if explicit {
+                    *was_explicit = true;
+                }
             } else {
                 self.0.insert(key, (path.clone(), dir, explicit));
             }
@@ -67,46 +106,72 @@ impl Names {
 fn directory_count(file: &mut fs::File, max_files: usize) -> Result<usize, String> {
     let len = file.metadata().map_err(|e| e.to_string())?.len();
     let tail_len = len.min(65_557) as usize;
-    if tail_len < 22 { return Err("invalid ZIP directory".into()); }
-    file.seek(SeekFrom::End(-(tail_len as i64))).map_err(|e| e.to_string())?;
+    if tail_len < 22 {
+        return Err("invalid ZIP directory".into());
+    }
+    file.seek(SeekFrom::End(-(tail_len as i64)))
+        .map_err(|e| e.to_string())?;
     let mut tail = vec![0; tail_len];
     file.read_exact(&mut tail).map_err(|e| e.to_string())?;
-    let pos = tail.windows(4).rposition(|w| w == b"PK\x05\x06").ok_or("missing ZIP directory")?;
-    if pos + 22 > tail.len() { return Err("invalid ZIP directory".into()); }
+    let pos = tail
+        .windows(4)
+        .rposition(|w| w == b"PK\x05\x06")
+        .ok_or("missing ZIP directory")?;
+    if pos + 22 > tail.len() {
+        return Err("invalid ZIP directory".into());
+    }
     let word = |at: usize| u16::from_le_bytes([tail[at], tail[at + 1]]);
     let dword = |at: usize| u32::from_le_bytes(tail[at..at + 4].try_into().unwrap());
     let count = usize::from(word(pos + 10));
+    if count > max_files {
+        return Err("archive has too many entries".into());
+    }
     let size = u64::from(dword(pos + 12));
     let offset = u64::from(dword(pos + 16));
     let end = len - tail_len as u64 + pos as u64;
-    if word(pos + 4) != 0 || word(pos + 6) != 0 || word(pos + 8) != word(pos + 10)
-        || count == 0xffff || count > max_files || size == u64::from(u32::MAX)
-        || offset == u64::from(u32::MAX) || size > 64 << 20
-        || offset.checked_add(size) != Some(end) || pos + 22 + usize::from(word(pos + 20)) != tail.len()
- {
+    if word(pos + 4) != 0
+        || word(pos + 6) != 0
+        || word(pos + 8) != word(pos + 10)
+        || count == 0xffff
+        || size == u64::from(u32::MAX)
+        || offset == u64::from(u32::MAX)
+        || size > 64 << 20
+        || offset.checked_add(size) != Some(end)
+        || pos + 22 + usize::from(word(pos + 20)) != tail.len()
+    {
         return Err("unsupported or oversized ZIP directory".into());
     }
     if end >= 20 {
-        file.seek(SeekFrom::Start(end - 20)).map_err(|e| e.to_string())?;
+        file.seek(SeekFrom::Start(end - 20))
+            .map_err(|e| e.to_string())?;
         let mut locator = [0u8; 4];
         file.read_exact(&mut locator).map_err(|e| e.to_string())?;
-        if &locator == b"PK\x06\x07" { return Err("ZIP64 is unsupported".into()); }
+        if &locator == b"PK\x06\x07" {
+            return Err("ZIP64 is unsupported".into());
+        }
     }
-    file.seek(SeekFrom::Start(offset)).map_err(|e| e.to_string())?;
+    file.seek(SeekFrom::Start(offset))
+        .map_err(|e| e.to_string())?;
     let mut at = offset;
     for _ in 0..count {
-        if at.checked_add(46).is_none_or(|n| n > end) { return Err("invalid ZIP directory".into()); }
+        if at.checked_add(46).is_none_or(|n| n > end) {
+            return Err("invalid ZIP directory".into());
+        }
         let mut header = [0u8; 46];
         file.read_exact(&mut header).map_err(|e| e.to_string())?;
         if &header[..4] != b"PK\x01\x02" || header[34..36] != [0, 0] {
             return Err("invalid ZIP directory".into());
         }
         let n = |i: usize| u64::from(u16::from_le_bytes([header[i], header[i + 1]]));
-        at = at.checked_add(46 + n(28) + n(30) + n(32)).filter(|n| *n <= end)
+        at = at
+            .checked_add(46 + n(28) + n(30) + n(32))
+            .filter(|n| *n <= end)
             .ok_or("invalid ZIP directory")?;
         file.seek(SeekFrom::Start(at)).map_err(|e| e.to_string())?;
     }
-    if at != end { return Err("invalid ZIP directory".into()); }
+    if at != end {
+        return Err("invalid ZIP directory".into());
+    }
     file.seek(SeekFrom::Start(0)).map_err(|e| e.to_string())?;
     Ok(count)
 }
@@ -123,12 +188,20 @@ pub(crate) fn open(file: &Path, max_files: usize) -> Result<zip::ZipArchive<fs::
     let count = directory_count(&mut input, max_files)?;
     let zip = zip::ZipArchive::new(input).map_err(|e| e.to_string())?;
     // zip 2 indexes by name and collapses exact duplicates.
-    if zip.len() != count { return Err("duplicate ZIP entries".into()); }
+    if zip.len() != count {
+        return Err("duplicate ZIP entries".into());
+    }
     Ok(zip)
 }
 
-fn validate(zip: &mut zip::ZipArchive<fs::File>, max_files: usize, max_bytes: u64) -> Result<(), String> {
-    if zip.len() > max_files { return Err("archive has too many entries".into()); }
+fn validate(
+    zip: &mut zip::ZipArchive<fs::File>,
+    max_files: usize,
+    max_bytes: u64,
+) -> Result<(), String> {
+    if zip.len() > max_files {
+        return Err("archive has too many entries".into());
+    }
     let mut names = Names::default();
     let mut total = 0u64;
     // Validate the entire directory before creating any output.
@@ -138,22 +211,30 @@ fn validate(zip: &mut zip::ZipArchive<fs::File>, max_files: usize, max_bytes: u6
             return Err("unsafe archive entry".into());
         }
         names.add(f.name(), f.is_dir())?;
-        if f.is_dir() && f.size() != 0 { return Err("invalid directory size".into()); }
-        total = total.checked_add(f.size()).filter(|n| *n <= max_bytes)
+        if f.is_dir() && f.size() != 0 {
+            return Err("invalid directory size".into());
+        }
+        total = total
+            .checked_add(f.size())
+            .filter(|n| *n <= max_bytes)
             .ok_or("archive is too large")?;
     }
     Ok(())
 }
 
-
 /// Resolve existing ancestors before creating a staging path. Reject overlap
 /// before callers remove a previous staging directory.
 pub(crate) fn separate_paths(from: &Path, to: &Path) -> Result<(), String> {
-    if to.components().any(|c| matches!(c, std::path::Component::ParentDir)) {
+    if to
+        .components()
+        .any(|c| matches!(c, std::path::Component::ParentDir))
+    {
         return Err("parent components are not allowed in staging paths".into());
     }
     let source_meta = fs::symlink_metadata(from).map_err(|e| e.to_string())?;
-    if !ordinary(&source_meta) || !source_meta.is_dir() { return Err("unsafe source directory".into()); }
+    if !ordinary(&source_meta) || !source_meta.is_dir() {
+        return Err("unsafe source directory".into());
+    }
     let source = fs::canonicalize(from).map_err(|e| e.to_string())?;
     let absolute = std::path::absolute(to).map_err(|e| e.to_string())?;
     let mut existing = absolute.as_path();
@@ -162,14 +243,21 @@ pub(crate) fn separate_paths(from: &Path, to: &Path) -> Result<(), String> {
         match fs::symlink_metadata(existing) {
             Ok(_) => break,
             Err(e) if e.kind() == io::ErrorKind::NotFound => {
-                missing.push(existing.file_name().ok_or("invalid staging path")?.to_os_string());
+                missing.push(
+                    existing
+                        .file_name()
+                        .ok_or("invalid staging path")?
+                        .to_os_string(),
+                );
                 existing = existing.parent().ok_or("invalid staging path")?;
             }
             Err(e) => return Err(e.to_string()),
         }
     }
     let mut target = fs::canonicalize(existing).map_err(|e| e.to_string())?;
-    for part in missing.iter().rev() { target.push(part); }
+    for part in missing.iter().rev() {
+        target.push(part);
+    }
     #[cfg(windows)]
     let (source, target) = (
         std::path::PathBuf::from(source.to_string_lossy().to_lowercase()),
@@ -185,16 +273,26 @@ pub(crate) fn separate_paths(from: &Path, to: &Path) -> Result<(), String> {
 /// existing files. The caller owns cleanup of a failed staging operation.
 pub(crate) fn copy_tree(from: &Path, to: &Path) -> Result<(), String> {
     fn copy(from: &Path, to: &Path, depth: usize, left: &mut usize) -> Result<(), String> {
-        if depth > 64 { return Err("directory nesting exceeds limit".into()); }
+        if depth > 64 {
+            return Err("directory nesting exceeds limit".into());
+        }
         let meta = fs::symlink_metadata(from).map_err(|e| e.to_string())?;
-        if !ordinary(&meta) || !meta.is_dir() { return Err("unsafe source directory".into()); }
-        if depth != 0 { fs::create_dir(to).map_err(|e| e.to_string())?; }
+        if !ordinary(&meta) || !meta.is_dir() {
+            return Err("unsafe source directory".into());
+        }
+        if depth != 0 {
+            fs::create_dir(to).map_err(|e| e.to_string())?;
+        }
         for entry in fs::read_dir(from).map_err(|e| e.to_string())? {
             let entry = entry.map_err(|e| e.to_string())?;
-            if *left == 0 { return Err("too many files".into()); }
+            if *left == 0 {
+                return Err("too many files".into());
+            }
             *left -= 1;
             let meta = fs::symlink_metadata(entry.path()).map_err(|e| e.to_string())?;
-            if !ordinary(&meta) { return Err("link or reparse point in source".into()); }
+            if !ordinary(&meta) {
+                return Err("link or reparse point in source".into());
+            }
             let target = to.join(entry.file_name());
             if meta.is_dir() {
                 copy(&entry.path(), &target, depth + 1, left)?;
@@ -209,24 +307,44 @@ pub(crate) fn copy_tree(from: &Path, to: &Path) -> Result<(), String> {
                 }
                 let mut input = options.open(entry.path()).map_err(|e| e.to_string())?;
                 let opened = input.metadata().map_err(|e| e.to_string())?;
-                if !ordinary(&opened) || !opened.is_file() { return Err("unsafe source file".into()); }
-                let mut output = fs::OpenOptions::new().write(true).create_new(true).open(&target)
+                if !ordinary(&opened) || !opened.is_file() {
+                    return Err("unsafe source file".into());
+                }
+                let mut output = fs::OpenOptions::new()
+                    .write(true)
+                    .create_new(true)
+                    .open(&target)
                     .map_err(|e| e.to_string())?;
-                let written = io::copy(&mut (&mut input).take(opened.len().saturating_add(1)), &mut output)
+                let written = io::copy(
+                    &mut (&mut input).take(opened.len().saturating_add(1)),
+                    &mut output,
+                )
+                .map_err(|e| e.to_string())?;
+                if written != opened.len() {
+                    return Err("source file changed during copy".into());
+                }
+                output
+                    .set_permissions(opened.permissions())
                     .map_err(|e| e.to_string())?;
-                if written != opened.len() { return Err("source file changed during copy".into()); }
-                output.set_permissions(opened.permissions()).map_err(|e| e.to_string())?;
-            } else { return Err("unsupported source file".into()); }
+            } else {
+                return Err("unsupported source file".into());
+            }
         }
         Ok(())
     }
     separate_paths(from, to)?;
-    if fs::symlink_metadata(to).is_ok() { return Err("staging directory already exists".into()); }
-    if let Some(parent) = to.parent() { fs::create_dir_all(parent).map_err(|e| e.to_string())?; }
+    if fs::symlink_metadata(to).is_ok() {
+        return Err("staging directory already exists".into());
+    }
+    if let Some(parent) = to.parent() {
+        fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+    }
     // Only clean up a root this invocation successfully created.
     fs::create_dir(to).map_err(|e| e.to_string())?;
     let result = copy(from, to, 0, &mut 100_000);
-    if result.is_err() { let _ = fs::remove_dir_all(to); }
+    if result.is_err() {
+        let _ = fs::remove_dir_all(to);
+    }
     result
 }
 
@@ -237,27 +355,50 @@ pub(crate) fn validate_file(file: &Path, max_files: usize, max_bytes: u64) -> Re
 
 pub(crate) fn ordinary_tree(root: &Path) -> bool {
     fn walk(root: &Path, depth: usize, left: &mut usize) -> bool {
-        if depth > 64 || !fs::symlink_metadata(root).is_ok_and(|m| ordinary(&m) && m.is_dir()) { return false; }
-        let Ok(entries) = fs::read_dir(root) else { return false };
+        if depth > 64 || !fs::symlink_metadata(root).is_ok_and(|m| ordinary(&m) && m.is_dir()) {
+            return false;
+        }
+        let Ok(entries) = fs::read_dir(root) else {
+            return false;
+        };
         for entry in entries {
             let Ok(entry) = entry else { return false };
-            if *left == 0 { return false; }
+            if *left == 0 {
+                return false;
+            }
             *left -= 1;
-            let Ok(meta) = fs::symlink_metadata(entry.path()) else { return false };
-            if !ordinary(&meta) || (!meta.is_file() && !meta.is_dir()) { return false; }
-            if meta.is_dir() && !walk(&entry.path(), depth + 1, left) { return false; }
+            let Ok(meta) = fs::symlink_metadata(entry.path()) else {
+                return false;
+            };
+            if !ordinary(&meta) || (!meta.is_file() && !meta.is_dir()) {
+                return false;
+            }
+            if meta.is_dir() && !walk(&entry.path(), depth + 1, left) {
+                return false;
+            }
         }
         true
     }
     walk(root, 0, &mut 20_000)
 }
 
-pub(crate) fn extract(file: &Path, to: &Path, max_files: usize, max_bytes: u64) -> Result<(), String> {
+pub(crate) fn extract(
+    file: &Path,
+    to: &Path,
+    max_files: usize,
+    max_bytes: u64,
+) -> Result<(), String> {
     let mut zip = open(file, max_files)?;
     validate(&mut zip, max_files, max_bytes)?;
     fs::create_dir_all(to).map_err(|e| e.to_string())?;
     let meta = fs::symlink_metadata(to).map_err(|e| e.to_string())?;
-    if !ordinary(&meta) || !meta.is_dir() || fs::read_dir(to).map_err(|e| e.to_string())?.next().is_some() {
+    if !ordinary(&meta)
+        || !meta.is_dir()
+        || fs::read_dir(to)
+            .map_err(|e| e.to_string())?
+            .next()
+            .is_some()
+    {
         return Err("archive staging folder must be an empty ordinary directory".into());
     }
     for i in 0..zip.len() {
@@ -267,13 +408,19 @@ pub(crate) fn extract(file: &Path, to: &Path, max_files: usize, max_bytes: u64) 
             fs::create_dir_all(&target).map_err(|e| e.to_string())?;
             continue;
         }
-        fs::create_dir_all(target.parent().ok_or("invalid archive path")?).map_err(|e| e.to_string())?;
-        let mut out = fs::OpenOptions::new().write(true).create_new(true).open(&target)
+        fs::create_dir_all(target.parent().ok_or("invalid archive path")?)
+            .map_err(|e| e.to_string())?;
+        let mut out = fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&target)
             .map_err(|e| e.to_string())?;
         let expected = f.size();
         let written = io::copy(&mut (&mut f).take(expected.saturating_add(1)), &mut out)
             .map_err(|e| e.to_string())?;
-        if written != expected { return Err("archive entry size mismatch".into()); }
+        if written != expected {
+            return Err("archive entry size mismatch".into());
+        }
         out.flush().map_err(|e| e.to_string())?;
     }
     Ok(())
@@ -286,9 +433,26 @@ mod tests {
 
     #[test]
     fn rejects_windows_and_unix_path_attacks() {
-        for name in ["", "../escape", "/absolute", "C:/file", "C:file", "a\\b",
-            "a//b", "a/./b", "a/../b", "a:stream", "NUL.txt", "COM¹.log",
-            "conin$", "a./b", "a /b", "LONGNA~1/x", "x\u{202e}y", "x\u{0001}y"] {
+        for name in [
+            "",
+            "../escape",
+            "/absolute",
+            "C:/file",
+            "C:file",
+            "a\\b",
+            "a//b",
+            "a/./b",
+            "a/../b",
+            "a:stream",
+            "NUL.txt",
+            "COM¹.log",
+            "conin$",
+            "a./b",
+            "a /b",
+            "LONGNA~1/x",
+            "x\u{202e}y",
+            "x\u{0001}y",
+        ] {
             assert!(Names::default().add(name, false).is_err(), "{name:?}");
         }
     }
@@ -307,7 +471,8 @@ mod tests {
 
     fn archive(path: &Path, name: &str, bytes: &[u8]) {
         let mut zip = zip::ZipWriter::new(fs::File::create(path).unwrap());
-        zip.start_file(name, zip::write::SimpleFileOptions::default()).unwrap();
+        zip.start_file(name, zip::write::SimpleFileOptions::default())
+            .unwrap();
         zip.write_all(bytes).unwrap();
         zip.finish().unwrap();
     }
@@ -322,7 +487,9 @@ mod tests {
         // Rewrite both ZIP headers without depending on the writer accepting traversal.
         let mut bytes = fs::read(&zip).unwrap();
         for i in 0..bytes.len().saturating_sub(2) {
-            if &bytes[i..i + 3] == b"xx/" { bytes[i..i + 3].copy_from_slice(b"../"); }
+            if &bytes[i..i + 3] == b"xx/" {
+                bytes[i..i + 3].copy_from_slice(b"../");
+            }
         }
         fs::write(&zip, bytes).unwrap();
         assert!(extract(&zip, &stage, 10, 100).is_err());
@@ -342,14 +509,17 @@ mod tests {
         let path = scratch.0.root.join("input.zip");
         let mut zip = zip::ZipWriter::new(fs::File::create(&path).unwrap());
         for name in ["aa", "bb"] {
-            zip.start_file(name, zip::write::SimpleFileOptions::default()).unwrap();
+            zip.start_file(name, zip::write::SimpleFileOptions::default())
+                .unwrap();
             zip.write_all(b"x").unwrap();
         }
         zip.finish().unwrap();
         let original = fs::read(&path).unwrap();
         let mut duplicate = original.clone();
         for i in 0..duplicate.len().saturating_sub(1) {
-            if &duplicate[i..i + 2] == b"bb" { duplicate[i..i + 2].copy_from_slice(b"aa"); }
+            if &duplicate[i..i + 2] == b"bb" {
+                duplicate[i..i + 2].copy_from_slice(b"aa");
+            }
         }
         fs::write(&path, duplicate).unwrap();
         assert!(open(&path, 10).is_err());
@@ -359,7 +529,6 @@ mod tests {
         fs::write(&path, zip64).unwrap();
         assert!(open(&path, 10).is_err());
     }
-
 
     #[test]
     fn copy_rejects_overlap_and_existing_destination() {
