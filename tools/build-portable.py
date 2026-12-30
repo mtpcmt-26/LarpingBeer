@@ -139,9 +139,26 @@ def verify_portable(path):
     import tempfile
     with zipfile.ZipFile(path) as z:
         expected = {"LarpingBeer-Launcher.exe", ENGINE, "SHA256SUMS", "START HERE.txt"}
-        if set(z.namelist()) != expected or len(z.namelist()) != len(expected) or z.testzip():
+        entries = z.infolist()
+        if {entry.filename for entry in entries} != expected or len(entries) != len(expected):
             raise ValueError("Invalid portable archive")
-        sums = dict(line.split("  ", 1)[::-1] for line in z.read("SHA256SUMS").decode("ascii").splitlines())
+        # Portable archives are written with ZIP_STORED. Check metadata before
+        # reading or copying any member, including the nested engine archive.
+        limits = {"LarpingBeer-Launcher.exe": 512 << 20, ENGINE: 12 << 30,
+                  "SHA256SUMS": 4096, "START HERE.txt": 16 << 10}
+        for entry in entries:
+            if (entry.orig_filename != entry.filename or entry.is_dir()
+                    or stat.S_ISLNK(entry.external_attr >> 16)
+                    or entry.flag_bits & 1 or entry.compress_type != zipfile.ZIP_STORED
+                    or entry.file_size != entry.compress_size
+                    or entry.file_size > limits[entry.filename]):
+                raise ValueError("Unsafe portable entry: " + entry.filename)
+        sums = {}
+        for line in z.read("SHA256SUMS").decode("ascii").splitlines():
+            match = re.fullmatch(r"([0-9a-f]{64})  ([A-Za-z0-9._-]+)", line)
+            if not match or match[2] in sums:
+                raise ValueError("Invalid portable checksums")
+            sums[match[2]] = match[1]
         if set(sums) != {"LarpingBeer-Launcher.exe", ENGINE}:
             raise ValueError("Invalid portable checksums")
         for name, sha in sums.items():

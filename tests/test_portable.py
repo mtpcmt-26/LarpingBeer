@@ -63,7 +63,7 @@ class PortableTests(unittest.TestCase):
                 portable.checked_seed(seed)
 
     def test_rejects_unsafe_and_unexpected_entries(self):
-        for name in ("../escape", "C:/escape", "saves/file:stream", "NUL.txt", "extra.exe"):
+        for name in ("../escape", "C:/escape", "saves/file:stream", "NUL.txt", "extra.exe", "LICENSE"):
             with self.subTest(name=name), tempfile.TemporaryDirectory() as temp:
                 engine = self.make_engine(Path(temp))
                 with zipfile.ZipFile(engine, "a") as z:
@@ -82,3 +82,32 @@ class PortableTests(unittest.TestCase):
                     z.writestr(entry, b"bad")
                 with self.assertRaises(ValueError):
                     portable.verify_engine(engine)
+
+    def test_rejects_compressed_and_linked_portable_entries(self):
+        for kind in ("compressed", "symlink"):
+            with self.subTest(kind=kind), tempfile.TemporaryDirectory() as temp:
+                archive = Path(temp) / "portable.zip"
+                with zipfile.ZipFile(archive, "w") as z:
+                    for name in ("LarpingBeer-Launcher.exe", portable.ENGINE, "SHA256SUMS", "START HERE.txt"):
+                        entry = zipfile.ZipInfo(name)
+                        if name == "START HERE.txt":
+                            if kind == "compressed":
+                                entry.compress_type = zipfile.ZIP_DEFLATED
+                            else:
+                                entry.create_system = 3
+                                entry.external_attr = 0o120777 << 16
+                        z.writestr(entry, b"fixture")
+                with self.assertRaisesRegex(ValueError, "Unsafe portable entry"):
+                    portable.verify_portable(archive)
+
+    def test_rejects_duplicate_portable_checksums(self):
+        with tempfile.TemporaryDirectory() as temp:
+            archive = Path(temp) / "portable.zip"
+            with zipfile.ZipFile(archive, "w") as z:
+                z.writestr("LarpingBeer-Launcher.exe", b"fixture")
+                z.writestr(portable.ENGINE, b"fixture")
+                z.writestr("START HERE.txt", b"fixture")
+                line = "a" * 64 + "  LarpingBeer-Launcher.exe\n"
+                z.writestr("SHA256SUMS", line + line)
+            with self.assertRaisesRegex(ValueError, "Invalid portable checksums"):
+                portable.verify_portable(archive)
