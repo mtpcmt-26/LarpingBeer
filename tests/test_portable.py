@@ -18,7 +18,8 @@ class PortableTests(unittest.TestCase):
         with zipfile.ZipFile(engine, "w") as z:
             z.writestr("suspect-classic.exe", exe)
             z.writestr("build-info.json", json.dumps({
-                "project": "larpingbeer", "version": "3.0.0", "sha256": hashlib.sha256(exe).hexdigest()
+                "project": "larpingbeer", "version": "3.0.0", "cpuTarget": "x86-64-v3",
+                "source_commit": "a" * 40, "sha256": hashlib.sha256(exe).hexdigest()
             }))
             for name in ("LICENSE", "NOTICE.md", "SOURCE.txt"):
                 z.writestr(name, b"notice")
@@ -60,3 +61,24 @@ class PortableTests(unittest.TestCase):
             seed.write_bytes(b"untrusted")
             with self.assertRaises(ValueError):
                 portable.checked_seed(seed)
+
+    def test_rejects_unsafe_and_unexpected_entries(self):
+        for name in ("../escape", "C:/escape", "saves/file:stream", "NUL.txt", "extra.exe", "LICENSE"):
+            with self.subTest(name=name), tempfile.TemporaryDirectory() as temp:
+                engine = self.make_engine(Path(temp))
+                with zipfile.ZipFile(engine, "a") as z:
+                    z.writestr(name, b"bad")
+                with self.assertRaises(ValueError):
+                    portable.verify_engine(engine)
+
+    def test_rejects_symlink_and_case_collision(self):
+        for name, mode in (("link.dll", 0o120777), ("license", 0o100644)):
+            with self.subTest(name=name), tempfile.TemporaryDirectory() as temp:
+                engine = self.make_engine(Path(temp))
+                with zipfile.ZipFile(engine, "a") as z:
+                    entry = zipfile.ZipInfo(name)
+                    entry.create_system = 3
+                    entry.external_attr = mode << 16
+                    z.writestr(entry, b"bad")
+                with self.assertRaises(ValueError):
+                    portable.verify_engine(engine)

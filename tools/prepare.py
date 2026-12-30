@@ -343,7 +343,8 @@ async fn inspect_game(path: String) -> Answer<game_discovery::Inspection> {
 #[tauri::command]
 async fn set_game(""")
     lib = once(lib, "            set_game,", "            inspect_game,\n            game_discovery::find_game,\n            bundled::bundled_status,\n            bundled::bundled_install,\n            set_game,")
-    lib = once(lib, "        cfg.game_dir = dir.display().to_string();", "        bundled::backup_config(&home)?;\n        cfg.game_dir = dir.display().to_string();")
+    lib = once(lib, "        let mut cfg = Config::load(&home);\n        cfg.game_dir = dir.display().to_string();",
+               "        bundled::backup_config(&home)?;\n        let mut cfg = Config::load(&home);\n        cfg.game_dir = dir.display().to_string();")
     out[path] = lib.encode()
     out["launcher/src-tauri/src/game_discovery.rs"] = (OVERLAY / "game_discovery.rs").read_bytes()
     out["launcher/src-tauri/src/bundled.rs"] = (OVERLAY / "bundled.rs").read_bytes()
@@ -726,6 +727,34 @@ def enable_copy_batch_and_budget_guards(text):
     return text
 
 
+def archive_safety(out):
+    """Use one preflight and bounded extractor for local engines and save ZIPs."""
+    lib = "launcher/src-tauri/src/lib.rs"
+    out[lib] = once(out[lib].decode(), "mod checks;", "mod archive_guard;\nmod checks;").encode()
+    out["launcher/src-tauri/src/archive_guard.rs"] = (OVERLAY / "archive_guard.rs").read_bytes()
+    update = "launcher/src-tauri/src/update.rs"
+    source = out[update].decode()
+    source = substitute(source, r"^fn unpack\(zip: &Path, to: &Path\) -> Result<\(\), String> \{.*?^\}",
+        """fn unpack(zip: &Path, to: &Path) -> Result<(), String> {
+    crate::archive_guard::extract(zip, to, 20_000, 3 * DOWNLOAD_MOST)
+}""")
+    source = once(source, "    if !std::fs::symlink_metadata(part).is_ok_and(|m| m.is_dir()) {",
+        """    if !crate::archive_guard::ordinary_tree(part)
+        || crate::archive_guard::validate_file(zip, 20_000, 3 * DOWNLOAD_MOST).is_err() {""")
+    source = once(source, "            std::io::copy(&mut f, &mut h).ok()?;",
+        """            let expected = f.size();
+            let read = std::io::copy(&mut std::io::Read::take(&mut f, expected.saturating_add(1)), &mut h).ok()?;
+            if read != expected { return Some(false); }""")
+    out[update] = source.encode()
+    saves = "launcher/src-tauri/src/saves.rs"
+    source = original(saves)
+    source = substitute(source, r"^pub\(crate\) fn unzip\(file: &Path, to: &Path\) -> Result<\(\), String> \{.*?^\}",
+        """pub(crate) fn unzip(file: &Path, to: &Path) -> Result<(), String> {
+    crate::archive_guard::extract(file, to, IMPORT_MAX_FILES, IMPORT_MAX_BYTES)
+}""")
+    out[saves] = source.encode()
+
+
 def plan():
     head = subprocess.check_output(["git", "-C", str(UP), "rev-parse", "HEAD"], text=True).strip()
     if head != PIN:
@@ -834,6 +863,7 @@ def plan():
     out[build_script] = build.encode()
     game_metadata(out)
     game_inspection(out)
+    archive_safety(out)
     return out
 
 

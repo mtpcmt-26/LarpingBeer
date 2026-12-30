@@ -48,9 +48,11 @@ jobs:
           fi
           gh run download "$BUILD" --name larpingbeer-production --dir incoming
           python3 -B tools/build-portable.py verify incoming/LarpingBeer-Windows.zip > report.json
-          python3 - "$TAG" <<'PY'
+          python3 - "$TAG" "$sha" <<'PY'
           import json, sys
           report = json.load(open("report.json"))
+          if report["engine"]["source_commit"] != sys.argv[2]:
+              raise SystemExit("Engine source commit does not match the verified build")
           if "v" + report["engine"]["version"] != sys.argv[1]:
               raise SystemExit("Tag must match the packaged Classic version")
           print(json.dumps(report, indent=2))

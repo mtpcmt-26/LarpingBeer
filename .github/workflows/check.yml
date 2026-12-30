@@ -73,6 +73,10 @@ jobs:
           if ($LASTEXITCODE) { throw 'Game inspection tests failed' }
           cargo test --locked --lib bundled:: -- --test-threads=1
           if ($LASTEXITCODE) { throw 'Bundle integrity tests failed' }
+          $archive = cargo test --locked --lib archive_guard:: -- --test-threads=1 2>&1
+          $code = $LASTEXITCODE
+          $archive | Out-Host
+          if ($code -ne 0 -or !($archive -match '[1-9][0-9]* passed')) { throw 'Archive guard tests failed' }
       - name: Test Classic UI and timing
         working-directory: vendor/suspect/engine
         shell: pwsh

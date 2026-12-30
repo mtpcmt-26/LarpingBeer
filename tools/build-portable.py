@@ -3,6 +3,8 @@
 import argparse
 import hashlib
 import json
+import re
+import stat
 from pathlib import Path, PurePosixPath
 import shutil
 import zipfile
@@ -77,26 +79,46 @@ def engine_package(artifact, seed, crt, upstream, output, commit):
             out.write(path, path.name)
     verify_engine(output)
 
+def member_digest(archive, name):
+    h = hashlib.sha256()
+    with archive.open(name) as stream:
+        for block in iter(lambda: stream.read(1024 * 1024), b""):
+            h.update(block)
+    return h.hexdigest()
+
 def verify_engine(path):
     with zipfile.ZipFile(path) as z:
-        names = z.namelist()
+        entries = z.infolist()
+        names = [entry.filename for entry in entries]
         required = set(RUNTIMES) | set(CRT) | {"suspect-classic.exe", "build-info.json", "LICENSE", "NOTICE.md", "SOURCE.txt"}
         required |= {"licenses/" + n for n in LICENSES}
-        if len(names) != len(set(names)) or not required.issubset(names):
+        if len(names) > 200 or len(names) != len({n.casefold() for n in names}) or not required.issubset(names):
             raise ValueError("Incomplete or duplicate engine entries")
-        for name in names:
-            parts = PurePosixPath(name).parts
-            if not parts or name.startswith("/") or ".." in parts or "\\" in name:
-                raise ValueError("Unsafe engine entry")
+        for entry in entries:
+            name = entry.filename
+            # The only variable members are root-level Visual C++ runtime DLLs.
+            crt = re.fullmatch(r"(?:concrt|msvcp|vcruntime|vccorlib|vcamp)140(?:_[A-Za-z0-9_]+)?\.dll", name, re.IGNORECASE)
+            if (entry.orig_filename != name or stat.S_ISLNK(entry.external_attr >> 16)
+                    or (name not in required and not crt) or entry.is_dir()):
+                raise ValueError("Unexpected or unsafe engine entry: " + name)
+        if sum(e.file_size for e in entries) > 12 << 30 or any(e.file_size > 4 << 30 for e in entries):
+            raise ValueError("Engine archive exceeds size limits")
+        if z.getinfo("build-info.json").file_size > 64 << 10:
+            raise ValueError("Engine metadata is too large")
         info = json.loads(z.read("build-info.json"))
-        if info.get("project") != "larpingbeer" or hashlib.sha256(z.read("suspect-classic.exe")).hexdigest() != info["sha256"]:
+        if (info.get("project") != "larpingbeer"
+                or info.get("cpuTarget") != "x86-64-v3"
+                or not re.fullmatch(r"[0-9a-f]{40}", str(info.get("source_commit", "")))
+                or not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+(?:[-+][A-Za-z0-9.-]+)?", str(info.get("version", "")))
+                or member_digest(z, "suspect-classic.exe") != info.get("sha256")):
             raise ValueError("Engine metadata mismatch")
         for name, sha in RUNTIMES.items():
-            if hashlib.sha256(z.read(name)).hexdigest() != sha:
+            if member_digest(z, name) != sha:
                 raise ValueError("Packaged runtime mismatch: " + name)
         if z.testzip():
             raise ValueError("Corrupt engine archive")
-        return {"files": len(names), "bytes": Path(path).stat().st_size, "version": info["version"]}
+        return {"files": len(names), "bytes": Path(path).stat().st_size,
+                "version": info["version"], "source_commit": info["source_commit"]}
 
 def portable(launcher, engine, output):
     launcher, engine, output = map(Path, (launcher, engine, output))
