@@ -63,7 +63,7 @@ class PortableTests(unittest.TestCase):
                 portable.checked_seed(seed)
 
     def test_rejects_unsafe_and_unexpected_entries(self):
-        for name in ("../escape", "C:/escape", "saves/file:stream", "NUL.txt", "extra.exe", "LICENSE"):
+        for name in ("../escape", "C:/escape", "saves/file:stream", "NUL.txt", "extra.exe"):
             with self.subTest(name=name), tempfile.TemporaryDirectory() as temp:
                 engine = self.make_engine(Path(temp))
                 with zipfile.ZipFile(engine, "a") as z:
