@@ -870,7 +870,7 @@ def system_tool_safety(out):
     path = "launcher/src-tauri/src/native.rs"
     source = original(path)
     source = once(source, "fn end_tree(id: u32) {", """pub(crate) fn system_tool(name: &str) -> Option<PathBuf> {
-    if !matches!(name, "taskkill.exe" | "shutdown.exe") { return None; }
+    if !matches!(name, "taskkill.exe" | "shutdown.exe" | "SystemPropertiesPerformance.exe") { return None; }
     use std::os::windows::ffi::OsStringExt;
     use windows::Win32::System::SystemInformation::GetSystemDirectoryW;
     let mut buf = [0u16; 32768];
@@ -889,7 +889,7 @@ fn end_tree(id: u32) {""")
 mod system_tool_tests {
     #[test]
     fn utilities_are_resolved_from_the_windows_system_directory() {
-        for name in ["taskkill.exe", "shutdown.exe"] {
+        for name in ["taskkill.exe", "shutdown.exe", "SystemPropertiesPerformance.exe"] {
             let path = super::system_tool(name).expect("Windows system directory");
             assert!(path.is_absolute());
             assert_eq!(path.file_name().and_then(|n| n.to_str()), Some(name));
@@ -905,6 +905,14 @@ mod system_tool_tests {
     source = once(source,
         r'    let program = std::env::var_os("SystemRoot").map(std::path::PathBuf::from).unwrap_or_else(|| r"C:\Windows".into()).join("System32").join("shutdown.exe");',
         '    let program = crate::native::system_tool("shutdown.exe").ok_or("system_directory")?;')
+    out[path] = source.encode()
+    path = "launcher/src-tauri/src/tools/notices.rs"
+    source = original(path)
+    source = once(source,
+        '            let windows = std::env::var_os("SystemRoot").map(std::path::PathBuf::from).filter(|p| p.is_absolute()).ok_or("unknown")?;',
+        '            let program = crate::native::system_tool(name).ok_or("unknown")?;')
+    source = once(source, 'tauri_plugin_opener::open_path(windows.join("System32").join(name), None::<&str>)',
+                  'tauri_plugin_opener::open_path(program, None::<&str>)')
     out[path] = source.encode()
 
 
