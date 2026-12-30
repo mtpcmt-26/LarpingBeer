@@ -1,0 +1,36 @@
+name: Dependency security audit
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - overlay/archive_guard.rs
+      - tools/audit-deps.py
+      - tools/prepare.py
+      - .gitmodules
+      - vendor/suspect
+      - .github/workflows/security-audit.yml
+permissions:
+  contents: read
+jobs:
+  advisory-scan:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          submodules: true
+          persist-credentials: false
+      - name: Prepare pinned source and test scanner
+        run: |
+          python3 -B -m unittest discover -s tests -p 'test_audit_deps.py' -v
+          python3 -B tools/prepare.py
+      - name: Check lockfiles against OSV
+        run: |
+          python3 -B tools/audit-deps.py vendor/suspect/launcher/src-tauri/Cargo.lock vendor/suspect/engine/Cargo.lock --report "$RUNNER_TEMP/dependency-audit.json"
+      - name: Retain advisory results
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: dependency-audit
+          path: ${{ runner.temp }}/dependency-audit.json
+          if-no-files-found: warn

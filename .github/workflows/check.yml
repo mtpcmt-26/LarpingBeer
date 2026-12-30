@@ -81,6 +81,16 @@ jobs:
           $code = $LASTEXITCODE
           $system | Out-Host
           if ($code -ne 0 -or !($system -match '[1-9][0-9]* passed')) { throw 'System tool tests failed' }
+          $suite = cargo test --locked --lib -- --test-threads=1 2>&1
+          $code = $LASTEXITCODE
+          $suite | Out-Host
+          if ($code -ne 0 -or !($suite -match '[1-9][0-9]* passed')) { throw 'Launcher library tests failed' }
+      - name: Analyze launcher library
+        working-directory: vendor/suspect/launcher/src-tauri
+        shell: pwsh
+        run: |
+          cargo clippy --locked --lib --no-deps
+          if ($LASTEXITCODE) { throw 'Launcher analysis failed' }
       - name: Test Classic UI and timing
         working-directory: vendor/suspect/engine
         shell: pwsh
