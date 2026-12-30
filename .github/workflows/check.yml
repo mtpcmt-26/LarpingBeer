@@ -77,6 +77,10 @@ jobs:
           $code = $LASTEXITCODE
           $archive | Out-Host
           if ($code -ne 0 -or !($archive -match '[1-9][0-9]* passed')) { throw 'Archive guard tests failed' }
+          $system = cargo test --locked --lib native::system_tool_tests:: -- --test-threads=1 2>&1
+          $code = $LASTEXITCODE
+          $system | Out-Host
+          if ($code -ne 0 -or !($system -match '[1-9][0-9]* passed')) { throw 'System tool tests failed' }
       - name: Test Classic UI and timing
         working-directory: vendor/suspect/engine
         shell: pwsh
@@ -105,8 +109,9 @@ jobs:
           $crt = Get-ChildItem (Join-Path $vs 'VC/Redist/MSVC') -Directory -Recurse -Filter 'Microsoft.VC*.CRT' |
             Where-Object { $_.FullName -match '[\\/]x64[\\/]' } | Sort-Object FullName -Descending | Select-Object -First 1
           if (!$crt) { throw 'x64 redistributables unavailable' }
-          foreach ($name in @('msvcp140.dll','vcruntime140.dll','vcruntime140_1.dll')) {
-            $signature = Get-AuthenticodeSignature -LiteralPath (Join-Path $crt.FullName $name)
+          foreach ($dll in Get-ChildItem -LiteralPath $crt.FullName -Filter '*.dll' -File) {
+            $name = $dll.Name
+            $signature = Get-AuthenticodeSignature -LiteralPath $dll.FullName
             if ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Subject -notmatch 'Microsoft') {
               throw "Unexpected runtime signature: $name"
             }

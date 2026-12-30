@@ -755,6 +755,39 @@ def archive_safety(out):
     out[saves] = source.encode()
 
 
+def system_tool_safety(out):
+    """Resolve the Windows process utility through the system API."""
+    path = "launcher/src-tauri/src/native.rs"
+    source = original(path)
+    source = once(source, "fn end_tree(id: u32) {", """fn system_taskkill() -> Option<PathBuf> {
+    use std::os::windows::ffi::OsStringExt;
+    use windows::Win32::System::SystemInformation::GetSystemDirectoryW;
+    let mut buf = [0u16; 32768];
+    // The output buffer is writable and lives through the call.
+    let len = unsafe { GetSystemDirectoryW(Some(&mut buf)) } as usize;
+    if len == 0 || len >= buf.len() { return None; }
+    let dir = PathBuf::from(std::ffi::OsString::from_wide(&buf[..len]));
+    dir.is_absolute().then(|| dir.join("taskkill.exe"))
+}
+
+fn end_tree(id: u32) {""")
+    source = once(source, '    let _ = Command::new("taskkill")',
+                  '    let Some(tool) = system_taskkill() else { return };\n    let _ = Command::new(tool)')
+    source += """
+#[cfg(test)]
+mod system_tool_tests {
+    #[test]
+    fn taskkill_is_resolved_from_the_windows_system_directory() {
+        let path = super::system_taskkill().expect("Windows system directory");
+        assert!(path.is_absolute());
+        assert_eq!(path.file_name().and_then(|n| n.to_str()), Some("taskkill.exe"));
+        assert!(path.is_file());
+    }
+}
+"""
+    out[path] = source.encode()
+
+
 def plan():
     head = subprocess.check_output(["git", "-C", str(UP), "rev-parse", "HEAD"], text=True).strip()
     if head != PIN:
@@ -864,6 +897,7 @@ def plan():
     game_metadata(out)
     game_inspection(out)
     archive_safety(out)
+    system_tool_safety(out)
     return out
 
 
