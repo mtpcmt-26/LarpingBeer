@@ -239,6 +239,20 @@ PerfFlagEntry { name: OWNED_SLAB_BUDGET, default_on: false },'''
         with self.assertRaises(ValueError):
             prepare.manifest_diagnostic("no manifest check here")
 
+    def test_security_lock_patches_require_exact_versions_and_checksums(self):
+        registry = 'source = "registry+https://github.com/rust-lang/crates.io-index"\n'
+        fixture = (
+            'name = "serde_json"\nversion = "1.0.154"\n' + registry
+            + 'checksum = "e7e9cc8b1b85264074fbcc02a88680c4096b1e47df8f739dceb03bf482f04bd6"\n'
+            + 'name = "curve25519-dalek"\nversion = "4.1.3"\n' + registry
+            + 'checksum = "97fb8b7c4503de7d6ae7b42ab72a5a59857b4c937ec27a3d4539dba95b5ab2be"\n'
+        )
+        updated = prepare.secure_lock(fixture)
+        self.assertIn('version = "1.0.157"', updated)
+        self.assertIn('version = "4.1.4"', updated)
+        with self.assertRaises(ValueError):
+            prepare.secure_lock(fixture.replace("1.0.154", "1.0.155"))
+
     def test_rgb(self):
         self.assertEqual(prepare.rgb("FFBA52"), "[0xFF, 0xBA, 0x52]")
 

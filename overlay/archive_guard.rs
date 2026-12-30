@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 //! Extract untrusted ZIPs into a new or empty staging directory.
-use std::{collections::BTreeMap, fs, io::{self, Read, Write}, path::Path};
+use std::{collections::BTreeMap, fs, io::{self, Read, Seek, SeekFrom, Write}, path::Path};
 
 fn ordinary(meta: &fs::Metadata) -> bool {
     #[cfg(windows)]
@@ -13,14 +13,19 @@ fn ordinary(meta: &fs::Metadata) -> bool {
 
 fn valid_component(s: &str) -> bool {
     if s.is_empty() || s == "." || s == ".." || (s.ends_with('.') || s.ends_with(' '))
-        || s.chars().any(|c| c.is_control() || "<>:\"\\|?*".contains(c)) {
+        || s.chars().any(|c| c.is_control() || "<>:\"\\|?*".contains(c)
+            || matches!(c, '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')) {
         return false;
     }
     let stem = s.split('.').next().unwrap_or("").trim_end_matches(' ').to_ascii_uppercase();
+    if stem.rsplit_once('~').is_some_and(|(prefix, suffix)| {
+        !prefix.is_empty() && prefix.len() + suffix.len() < 8
+            && !suffix.is_empty() && suffix.bytes().all(|b| b.is_ascii_digit())
+    }) { return false; }
     !matches!(stem.as_str(), "CON" | "PRN" | "AUX" | "NUL" | "CONIN$" | "CONOUT$")
         && !["COM", "LPT"].iter().any(|prefix| {
             stem.strip_prefix(*prefix).is_some_and(|n|
-                matches!(n, "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" | "¹" | "²" | "³"))
+                matches!(n, "0" | "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" | "¹" | "²" | "³"))
         })
 }
 
@@ -57,6 +62,71 @@ impl Names {
     }
 }
 
+// Bound metadata before ZipArchive allocates its entry table. These packages
+// use classic, single-disk ZIPs. ZIP64 is deliberately rejected.
+fn directory_count(file: &mut fs::File, max_files: usize) -> Result<usize, String> {
+    let len = file.metadata().map_err(|e| e.to_string())?.len();
+    let tail_len = len.min(65_557) as usize;
+    if tail_len < 22 { return Err("invalid ZIP directory".into()); }
+    file.seek(SeekFrom::End(-(tail_len as i64))).map_err(|e| e.to_string())?;
+    let mut tail = vec![0; tail_len];
+    file.read_exact(&mut tail).map_err(|e| e.to_string())?;
+    let pos = tail.windows(4).rposition(|w| w == b"PK\x05\x06").ok_or("missing ZIP directory")?;
+    if pos + 22 > tail.len() { return Err("invalid ZIP directory".into()); }
+    let word = |at: usize| u16::from_le_bytes([tail[at], tail[at + 1]]);
+    let dword = |at: usize| u32::from_le_bytes(tail[at..at + 4].try_into().unwrap());
+    let count = usize::from(word(pos + 10));
+    let size = u64::from(dword(pos + 12));
+    let offset = u64::from(dword(pos + 16));
+    let end = len - tail_len as u64 + pos as u64;
+    if word(pos + 4) != 0 || word(pos + 6) != 0 || word(pos + 8) != word(pos + 10)
+        || count == 0xffff || count > max_files || size == u64::from(u32::MAX)
+        || offset == u64::from(u32::MAX) || size > 64 << 20
+        || offset.checked_add(size) != Some(end) || pos + 22 + usize::from(word(pos + 20)) != tail.len()
+ {
+        return Err("unsupported or oversized ZIP directory".into());
+    }
+    if end >= 20 {
+        file.seek(SeekFrom::Start(end - 20)).map_err(|e| e.to_string())?;
+        let mut locator = [0u8; 4];
+        file.read_exact(&mut locator).map_err(|e| e.to_string())?;
+        if &locator == b"PK\x06\x07" { return Err("ZIP64 is unsupported".into()); }
+    }
+    file.seek(SeekFrom::Start(offset)).map_err(|e| e.to_string())?;
+    let mut at = offset;
+    for _ in 0..count {
+        if at.checked_add(46).is_none_or(|n| n > end) { return Err("invalid ZIP directory".into()); }
+        let mut header = [0u8; 46];
+        file.read_exact(&mut header).map_err(|e| e.to_string())?;
+        if &header[..4] != b"PK\x01\x02" || header[34..36] != [0, 0] {
+            return Err("invalid ZIP directory".into());
+        }
+        let n = |i: usize| u64::from(u16::from_le_bytes([header[i], header[i + 1]]));
+        at = at.checked_add(46 + n(28) + n(30) + n(32)).filter(|n| *n <= end)
+            .ok_or("invalid ZIP directory")?;
+        file.seek(SeekFrom::Start(at)).map_err(|e| e.to_string())?;
+    }
+    if at != end { return Err("invalid ZIP directory".into()); }
+    file.seek(SeekFrom::Start(0)).map_err(|e| e.to_string())?;
+    Ok(count)
+}
+
+pub(crate) fn open(file: &Path, max_files: usize) -> Result<zip::ZipArchive<fs::File>, String> {
+    let mut options = fs::OpenOptions::new();
+    options.read(true);
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::OpenOptionsExt;
+        options.share_mode(1);
+    }
+    let mut input = options.open(file).map_err(|e| e.to_string())?;
+    let count = directory_count(&mut input, max_files)?;
+    let zip = zip::ZipArchive::new(input).map_err(|e| e.to_string())?;
+    // zip 2 indexes by name and collapses exact duplicates.
+    if zip.len() != count { return Err("duplicate ZIP entries".into()); }
+    Ok(zip)
+}
+
 fn validate(zip: &mut zip::ZipArchive<fs::File>, max_files: usize, max_bytes: u64) -> Result<(), String> {
     if zip.len() > max_files { return Err("archive has too many entries".into()); }
     let mut names = Names::default();
@@ -76,8 +146,7 @@ fn validate(zip: &mut zip::ZipArchive<fs::File>, max_files: usize, max_bytes: u6
 }
 
 pub(crate) fn validate_file(file: &Path, max_files: usize, max_bytes: u64) -> Result<(), String> {
-    let input = fs::File::open(file).map_err(|e| e.to_string())?;
-    let mut zip = zip::ZipArchive::new(input).map_err(|e| e.to_string())?;
+    let mut zip = open(file, max_files)?;
     validate(&mut zip, max_files, max_bytes)
 }
 
@@ -99,8 +168,7 @@ pub(crate) fn ordinary_tree(root: &Path) -> bool {
 }
 
 pub(crate) fn extract(file: &Path, to: &Path, max_files: usize, max_bytes: u64) -> Result<(), String> {
-    let input = fs::File::open(file).map_err(|e| e.to_string())?;
-    let mut zip = zip::ZipArchive::new(input).map_err(|e| e.to_string())?;
+    let mut zip = open(file, max_files)?;
     validate(&mut zip, max_files, max_bytes)?;
     fs::create_dir_all(to).map_err(|e| e.to_string())?;
     let meta = fs::symlink_metadata(to).map_err(|e| e.to_string())?;
@@ -135,7 +203,7 @@ mod tests {
     fn rejects_windows_and_unix_path_attacks() {
         for name in ["", "../escape", "/absolute", "C:/file", "C:file", "a\\b",
             "a//b", "a/./b", "a/../b", "a:stream", "NUL.txt", "COM¹.log",
-            "conin$", "a./b", "a /b", "x\u{0001}y"] {
+            "conin$", "a./b", "a /b", "LONGNA~1/x", "x\u{202e}y", "x\u{0001}y"] {
             assert!(Names::default().add(name, false).is_err(), "{name:?}");
         }
     }
@@ -181,6 +249,30 @@ mod tests {
         extract(&zip, &stage, 10, 5).unwrap();
         assert_eq!(fs::read(stage.join("saves/slot")).unwrap(), b"hello");
         assert!(extract(&zip, &stage, 10, 5).is_err());
+    }
+
+    #[test]
+    fn rejects_duplicate_and_zip64_directory_headers() {
+        let scratch = Scratch::new("lb-archive-directory");
+        let path = scratch.0.root.join("input.zip");
+        let mut zip = zip::ZipWriter::new(fs::File::create(&path).unwrap());
+        for name in ["aa", "bb"] {
+            zip.start_file(name, zip::write::SimpleFileOptions::default()).unwrap();
+            zip.write_all(b"x").unwrap();
+        }
+        zip.finish().unwrap();
+        let original = fs::read(&path).unwrap();
+        let mut duplicate = original.clone();
+        for i in 0..duplicate.len().saturating_sub(1) {
+            if &duplicate[i..i + 2] == b"bb" { duplicate[i..i + 2].copy_from_slice(b"aa"); }
+        }
+        fs::write(&path, duplicate).unwrap();
+        assert!(open(&path, 10).is_err());
+        let mut zip64 = original;
+        let end = zip64.len() - 22;
+        zip64[end + 8..end + 12].fill(0xff);
+        fs::write(&path, zip64).unwrap();
+        assert!(open(&path, 10).is_err());
     }
 
     #[cfg(unix)]

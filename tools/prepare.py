@@ -286,7 +286,7 @@ def game_metadata(out):
     lock_path = "launcher/src-tauri/Cargo.lock"
     lock = once(original(lock_path), 'name = "victory-suspect-launcher"\nversion = "3.0.1"\ndependencies = [\n',
                 'name = "victory-suspect-launcher"\nversion = "3.0.1"\ndependencies = [\n "quick-xml",\n')
-    out[lock_path] = lock.encode()
+    out[lock_path] = secure_lock(lock).encode()
     lib_path = "launcher/src-tauri/src/lib.rs"
     out[lib_path] = once(out[lib_path].decode(), "mod checks;", "mod checks;\nmod game_manifest;").encode()
     out[lib_path] = once(out[lib_path].decode(), "mod game_manifest;",
@@ -727,6 +727,23 @@ def enable_copy_batch_and_budget_guards(text):
     return text
 
 
+def secure_lock(text):
+    # Keep the upstream dependency graph, updating only these compatible
+    # security patches. Cargo --locked verifies the resulting graph in CI.
+    registry = 'source = "registry+https://github.com/rust-lang/crates.io-index"\n'
+    for name, old, old_sha, new, new_sha in [
+        ("serde_json", "1.0.154", "e7e9cc8b1b85264074fbcc02a88680c4096b1e47df8f739dceb03bf482f04bd6",
+         "1.0.157", "debc07d7854b58dfc9e9b75c1ed833dbc8fa7e5a1458fc0c7e33d217567eb9cc"),
+        ("curve25519-dalek", "4.1.3", "97fb8b7c4503de7d6ae7b42ab72a5a59857b4c937ec27a3d4539dba95b5ab2be",
+         "4.1.4", "00ec63202285a38b173f6a32e4d8accb41002d00329bffad4e59b9f2741dc8e2"),
+    ]:
+        prefix = f'name = "{name}"\nversion = "'
+        before = prefix + old + '"\n' + registry + f'checksum = "{old_sha}"'
+        after = prefix + new + '"\n' + registry + f'checksum = "{new_sha}"'
+        text = once(text, before, after)
+    return text
+
+
 def archive_safety(out):
     """Use one preflight and bounded extractor for local engines and save ZIPs."""
     lib = "launcher/src-tauri/src/lib.rs"
@@ -745,6 +762,11 @@ def archive_safety(out):
         """            let expected = f.size();
             let read = std::io::copy(&mut std::io::Read::take(&mut f, expected.saturating_add(1)), &mut h).ok()?;
             if read != expected { return Some(false); }""")
+    source = once(source,
+        '        let mut z = zip::ZipArchive::new(std::fs::File::open(from).map_err(|e| e.to_string())?).map_err(|_| "not_engine")?;',
+        '        let mut z = crate::archive_guard::open(from, 20_000).map_err(|_| "not_engine")?;')
+    source = once(source, 'zip::ZipArchive::new(open(zip)?).ok()?',
+                  'crate::archive_guard::open(zip, 20_000).ok()?')
     out[update] = source.encode()
     saves = "launcher/src-tauri/src/saves.rs"
     source = original(saves)
@@ -753,6 +775,11 @@ def archive_safety(out):
     crate::archive_guard::extract(file, to, IMPORT_MAX_FILES, IMPORT_MAX_BYTES)
 }""")
     out[saves] = source.encode()
+    mods = "launcher/src-tauri/src/mods/add.rs"
+    source = original(mods)
+    source = once(source, '    let mut zip = zip::ZipArchive::new(file).map_err(broken)?;',
+                  '    let mut zip = crate::archive_guard::open(path, MOST).map_err(Error::Zip)?;')
+    out[mods] = source.encode()
 
 
 def system_tool_safety(out):
