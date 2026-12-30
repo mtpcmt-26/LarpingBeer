@@ -188,7 +188,7 @@ pub(crate) fn copy_tree(from: &Path, to: &Path) -> Result<(), String> {
         if depth > 64 { return Err("directory nesting exceeds limit".into()); }
         let meta = fs::symlink_metadata(from).map_err(|e| e.to_string())?;
         if !ordinary(&meta) || !meta.is_dir() { return Err("unsafe source directory".into()); }
-        fs::create_dir(to).map_err(|e| e.to_string())?;
+        if depth != 0 { fs::create_dir(to).map_err(|e| e.to_string())?; }
         for entry in fs::read_dir(from).map_err(|e| e.to_string())? {
             let entry = entry.map_err(|e| e.to_string())?;
             if *left == 0 { return Err("too many files".into()); }
@@ -223,7 +223,11 @@ pub(crate) fn copy_tree(from: &Path, to: &Path) -> Result<(), String> {
     separate_paths(from, to)?;
     if fs::symlink_metadata(to).is_ok() { return Err("staging directory already exists".into()); }
     if let Some(parent) = to.parent() { fs::create_dir_all(parent).map_err(|e| e.to_string())?; }
-    copy(from, to, 0, &mut 100_000)
+    // Only clean up a root this invocation successfully created.
+    fs::create_dir(to).map_err(|e| e.to_string())?;
+    let result = copy(from, to, 0, &mut 100_000);
+    if result.is_err() { let _ = fs::remove_dir_all(to); }
+    result
 }
 
 pub(crate) fn validate_file(file: &Path, max_files: usize, max_bytes: u64) -> Result<(), String> {
@@ -371,6 +375,7 @@ mod tests {
         copy_tree(&source, &stage).unwrap();
         assert_eq!(fs::read(stage.join("data")).unwrap(), b"original");
         assert!(copy_tree(&source, &stage).is_err());
+        assert_eq!(fs::read(stage.join("data")).unwrap(), b"original");
         assert_eq!(fs::read(source.join("data")).unwrap(), b"original");
     }
 
@@ -385,7 +390,7 @@ mod tests {
         fs::write(root.join("outside"), b"private").unwrap();
         symlink(root.join("outside"), source.join("link")).unwrap();
         assert!(copy_tree(&source, &root.join("stage")).is_err());
-        assert!(!root.join("stage/link").exists());
+        assert!(!root.join("stage").exists());
     }
 
     #[cfg(unix)]

@@ -785,6 +785,10 @@ def archive_safety(out):
     source = original(mods)
     source = once(source, '    let mut zip = zip::ZipArchive::new(file).map_err(broken)?;',
                   '    let mut zip = crate::archive_guard::open(path, MOST).map_err(Error::Zip)?;')
+    source = once(source, """        crate::update::copy_tree(from, to).map_err(|e| {
+            let _ = fs::remove_dir_all(to);
+            std::io::Error::other(e)
+        })?;""", """        crate::update::copy_tree(from, to).map_err(std::io::Error::other)?;""")
     out[mods] = source.encode()
 
 
