@@ -4,7 +4,7 @@ use std::{
     collections::BTreeMap,
     fs,
     io::{self, Read, Seek, SeekFrom, Write},
-    path::Path,
+    path::{Path, PathBuf},
 };
 
 fn ordinary(meta: &fs::Metadata) -> bool {
@@ -389,6 +389,55 @@ pub(crate) fn ordinary_tree(root: &Path) -> bool {
     walk(root, 0, &mut 20_000)
 }
 
+// Create a staging path only below ordinary, non-link ancestors. Checking only
+// the final directory is insufficient: create_dir_all follows a symlink in a
+// parent and would otherwise place extracted files outside the intended tree.
+fn create_staging_root(path: &Path) -> Result<(), String> {
+    if path
+        .components()
+        .any(|c| matches!(c, std::path::Component::ParentDir))
+    {
+        return Err("parent components are not allowed in staging paths".into());
+    }
+    let absolute = std::path::absolute(path).map_err(|e| e.to_string())?;
+    let mut missing = Vec::new();
+    let mut existing = absolute.as_path();
+    loop {
+        match fs::symlink_metadata(existing) {
+            Ok(meta) => {
+                if !ordinary(&meta) || !meta.is_dir() {
+                    return Err("unsafe staging ancestor".into());
+                }
+                break;
+            }
+            Err(e) if e.kind() == io::ErrorKind::NotFound => {
+                missing.push(
+                    existing
+                        .file_name()
+                        .ok_or("invalid staging path")?
+                        .to_os_string(),
+                );
+                existing = existing.parent().ok_or("invalid staging path")?;
+            }
+            Err(e) => return Err(e.to_string()),
+        }
+    }
+    let mut current = fs::canonicalize(existing).map_err(|e| e.to_string())?;
+    for part in missing.iter().rev() {
+        current.push(part);
+        match fs::create_dir(&current) {
+            Ok(()) => {}
+            Err(e) if e.kind() == io::ErrorKind::AlreadyExists => {}
+            Err(e) => return Err(e.to_string()),
+        }
+        let meta = fs::symlink_metadata(&current).map_err(|e| e.to_string())?;
+        if !ordinary(&meta) || !meta.is_dir() {
+            return Err("unsafe staging ancestor".into());
+        }
+    }
+    Ok(())
+}
+
 pub(crate) fn extract(
     file: &Path,
     to: &Path,
@@ -397,7 +446,7 @@ pub(crate) fn extract(
 ) -> Result<(), String> {
     let mut zip = open(file, max_files)?;
     validate(&mut zip, max_files, max_bytes)?;
-    fs::create_dir_all(to).map_err(|e| e.to_string())?;
+    create_staging_root(to)?;
     let meta = fs::symlink_metadata(to).map_err(|e| e.to_string())?;
     if !ordinary(&meta)
         || !meta.is_dir()
@@ -567,6 +616,22 @@ mod tests {
         symlink(root.join("outside"), source.join("link")).unwrap();
         assert!(copy_tree(&source, &root.join("stage")).is_err());
         assert!(!root.join("stage").exists());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn rejects_linked_staging_ancestor() {
+        use std::os::unix::fs::symlink;
+        let scratch = Scratch::new("lb-archive-parent-link");
+        let root = &scratch.0.root;
+        let zip = root.join("input.zip");
+        let real = root.join("real");
+        archive(&zip, "file", b"data");
+        fs::create_dir(&real).unwrap();
+        symlink(&real, root.join("linked")).unwrap();
+        let target = root.join("linked/stage");
+        assert!(extract(&zip, &target, 10, 100).is_err());
+        assert!(!real.join("stage").exists());
     }
 
     #[cfg(unix)]
