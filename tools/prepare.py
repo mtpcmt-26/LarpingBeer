@@ -799,6 +799,37 @@ def archive_safety(out):
 
 
 
+
+def remaining_archive_reads(out):
+    """Preflight local archives before allocating ZIP entry tables."""
+    path = "launcher/src-tauri/src/component_runtime.rs"
+    source = original(path)
+    source = once(source,
+        'zip::ZipArchive::new(fs::File::open(path).map_err(|e| e.to_string())?)',
+        'crate::archive_guard::open(path, FILES.len() + 2)')
+    out[path] = source.encode()
+    path = "launcher/src-tauri/src/nvfiles/find.rs"
+    source = original(path)
+    source = once(source,
+        'std::fs::File::open(path).ok().and_then(|f| zip::ZipArchive::new(std::io::BufReader::new(f)).ok())',
+        'crate::archive_guard::open(path, 20_000).ok()')
+    out[path] = source.encode()
+    path = "launcher/src-tauri/src/nvfiles.rs"
+    source = original(path)
+    source = once(source, 'zip::ZipArchive::new(std::fs::File::open(delta)?)?',
+                  'crate::archive_guard::open(delta, 20_000).map_err(std::io::Error::other)?')
+    source = once(source, 'zip::ZipArchive::new(std::fs::File::open(z).ok()?).ok()?',
+                  'crate::archive_guard::open(z, 20_000).ok()?')
+    out[path] = source.encode()
+    path = "launcher/src-tauri/src/tools/mfg.rs"
+    source = original(path)
+    source = once(source, 'zip::ZipArchive::new(file).map_err(|e| format!("mfg_zip:{e}"))?',
+        """crate::archive_guard::open_reader(file, 20_000).map_err(|e| {
+        if e == "duplicate ZIP entries" { "mfg_zip_many".into() } else { format!("mfg_zip:{e}") }
+    })?""")
+    out[path] = source.encode()
+
+
 def regression_compatibility(out):
     """Adapt upstream fixtures to our renamed paths and Windows path aliases."""
     path = "launcher/src-tauri/src/home/place/tests.rs"
@@ -988,6 +1019,7 @@ def plan():
     archive_safety(out)
     system_tool_safety(out)
     regression_compatibility(out)
+    remaining_archive_reads(out)
     return out
 
 

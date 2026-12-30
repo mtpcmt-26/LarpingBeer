@@ -103,8 +103,8 @@ impl Names {
 
 // Bound metadata before ZipArchive allocates its entry table. These packages
 // use classic, single-disk ZIPs. ZIP64 is deliberately rejected.
-fn directory_count(file: &mut fs::File, max_files: usize) -> Result<usize, String> {
-    let len = file.metadata().map_err(|e| e.to_string())?.len();
+fn directory_count<R: Read + Seek>(file: &mut R, max_files: usize) -> Result<usize, String> {
+    let len = file.seek(SeekFrom::End(0)).map_err(|e| e.to_string())?;
     let tail_len = len.min(65_557) as usize;
     if tail_len < 22 {
         return Err("invalid ZIP directory".into());
@@ -184,7 +184,14 @@ pub(crate) fn open(file: &Path, max_files: usize) -> Result<zip::ZipArchive<fs::
         use std::os::windows::fs::OpenOptionsExt;
         options.share_mode(1);
     }
-    let mut input = options.open(file).map_err(|e| e.to_string())?;
+    let input = options.open(file).map_err(|e| e.to_string())?;
+    open_reader(input, max_files)
+}
+
+pub(crate) fn open_reader<R: Read + Seek>(
+    mut input: R,
+    max_files: usize,
+) -> Result<zip::ZipArchive<R>, String> {
     let count = directory_count(&mut input, max_files)?;
     let zip = zip::ZipArchive::new(input).map_err(|e| e.to_string())?;
     // zip 2 indexes by name and collapses exact duplicates.
