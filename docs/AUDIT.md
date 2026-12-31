@@ -91,3 +91,64 @@ The [final regression run](https://github.com/mtpcmt-26/LarpingBeer/actions/runs
 passed after updating the preview assertions for the Classic display label.
 The final source changes after the Windows package build were limited to those
 preview test expectations and documentation.
+
+
+
+## LarpingBeer Overlay Security Audit
+
+### Audited commit
+Commit `9a34997773a57dafe2789bcd0d9368bc9726f4f7` ("Remove unused path import from archive guard"), 2026-12-30T03:03:14Z.
+
+### Scope
+Audited the LarpingBeer overlay (`overlay/`, `tools/`, `launcher/`, `docs/`) at commit `9a349977` on `main`. The vendored Suspect submodule (`eb76851d91bfe86e76d40ff6b5d48f49f12894e4`, https://github.com/DKSus17/Suspect.git) was not unpacked; its `Cargo.lock` and source are not directly accessible via the GitHub API at the pinned commit.
+
+### ZIP crate advisory analysis
+OSV (https://api.osv.dev/v1/querybatch) returns 9 advisories for the `zip` crate at version `2.6.1` on crates.io:
+
+| Advisory | Summary |
+|----------|---------|
+| GHSA-8hxf-qr8p-62x4 | zip: AES Entry HMAC Authentication Bypass on Premature EOF |
+| GHSA-m665-v7pm-7grj | zip: Critical Parser Differential & Security Control Bypass via Dual-Header Inconsistencies (Zip Cloaking) Leading to Arbitrary File Overwrite & RCE |
+| GHSA-q7v9-x93c-xqv3 | zip: Unbounded Symlink-Target Handling Can Abort Or Exhaust Memory During Extraction |
+| RUSTSEC-2026-0367 | Insecure Preservation of SUID/SGID Bits during ZIP Extraction Leading to Potential Privilege Escalation |
+| RUSTSEC-2026-0368 | zip: `ZipArchive::extract` creates symbolic links whose attacker-controlled targets are outside the destination directory |
+| RUSTSEC-2026-0369 | zip: `ZipStreamReader::extract()` and `ZipArchive::extract()` apply Unix permissions through symlinks without confining the target |
+| RUSTSEC-2026-0429 | zip: `ZipArchive::extract` aborts the process on a symlink entry with a large declared size |
+| RUSTSEC-2026-0545 | AES entries returned without checking their authentication code when the data ends early or is empty |
+| RUSTSEC-2026-0548 | zip: `ZipStreamReader` extracts entries under local-header names that can differ from the central directory |
+
+Source: OSV batch query, `package: zip, ecosystem: crates.io`. Affected version ranges were not retrievable via the individual advisory endpoint during this session. No claim is made that every advisory affects the exact dependency version used by LarpingBeer.
+
+### Version determination: UNRESOLVED
+The exact `zip` crate version used by LarpingBeer lives inside the vendored `vendor/suspect` submodule's `Cargo.lock` (pinned at `eb76851d91bfe86e76d40ff6b5d48f49f12894e4`). The submodule is not unpacked, and `Cargo.lock` is not present in the submodule tree at the pinned commit as returned by the GitHub API. Version `2.6.1` was identified in a prior investigation but could not be independently verified here.
+
+### Reachability analysis (archive_guard.rs)
+LarpingBeer's `overlay/archive_guard.rs` does not call `ZipArchive::extract()` or `ZipStreamReader::extract()`. It iterates entries individually with path validation before any write:
+
+- `valid_component()` rejects `..`, absolute paths, drive forms, reserved characters, control characters, directionality marks, 8.3 short-name aliases, and reserved device names
+- `ordinary()` rejects symlinks and Windows reparse attribute `0x400` (junctions/reparse points)
+- `directory_count()` manually parses the End-of-Central-Directory record to bound entries before `ZipArchive` allocates; rejects ZIP64 and entry-count `0xffff`
+- `open()` verifies `zip.len() == count` to catch duplicates the crate collapses
+- `validate()` requires zero-size directories and enforces `max_bytes` total
+- `extract()` requires an existing, ordinary, empty staging directory; writes each entry with `create_new` and `take(size + 1)` for size-mismatch detection
+
+**Mitigation, not proof of safety.** Avoiding `ZipArchive::extract()` reduces but does not eliminate reachability. The `ZipArchive` constructor itself runs before entry-level validation. Some advisories involve parser-level differentials (e.g., Zip Cloaking dual-header inconsistencies, local-header vs. central-header name mismatches) that entry-level path validation alone may not catch. Subsequent filesystem writes use `create_new`, which prevents overwriting existing files, but header-inconsistency attacks at parse time remain a potential concern outside the guard's current scope.
+
+### Classification of findings
+
+| Category | Items |
+|----------|-------|
+| Confirmed source observations | `archive_guard.rs` path validation; `bundled.rs` SHA-256 validation and read-only zip open with share-mode lock; CPUID x86-64-v3 + AVX checks; `build-portable.py` entry allowlisting, symlink/dir blocking, 12 GB total / 4 GB per-file caps; `verify_portable` exact-entry + stored-compression + checksum verification; `checksums.py` symlink rejection, path-traversal prevention, manifest strictness, constant-time comparison; `SECURITY.md` unsigned-build disclosures; `NOTICE.md` licensing (overlay MIT, Suspect GPL-3.0-or-later pinned at `eb76851d`) |
+| Potential vulnerabilities | `zip` crate advisories listed above â€” reachability undetermined pending submodule `Cargo.lock` inspection |
+| Mitigations | Entry-level validation before write; symlink/junction rejection; size caps; `create_new` writes; SHA-256 verification of bundled archive |
+| Unresolved questions | Exact `zip` crate version; advisory reachability; CI workflow health; test execution results |
+
+### Blocked items
+- Tests were not executed: no local checkout exists and creating one is not permitted.
+- CI health remains unverified: GitHub Actions workflow run status was not checked.
+- Vendored Suspect `Cargo.lock` not accessible: submodule not unpacked and `Cargo.lock` not present at pinned commit.
+
+### What this audit does not claim
+- That the archive implementation is secure merely because it avoids `ZipArchive::extract()`.
+- That any listed advisory is reachable or exploitable in LarpingBeer's actual extraction path.
+- That tests were run or CI passed.
