@@ -2,9 +2,15 @@
 //! Install only the portable engine archive bound to this launcher at build time.
 use crate::{component, engine, engines_of, off, update, Config, Home, Answer};
 use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
 
 const PACKAGE: &str = "LarpingBeer-Classic.zip";
 const EXPECTED: Option<&str> = option_env!("LB_BUNDLED_CLASSIC_SHA256");
+
+// CPUID feature detection never changes during a process lifetime. Cache the
+// result so repeated requirements() checks (bundled_status, bundled_install)
+// do not re-detect on every call.
+static CPU_SUPPORTED: OnceLock<bool> = OnceLock::new();
 
 fn package_path() -> Answer<PathBuf> {
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
@@ -47,13 +53,15 @@ fn v3_features(ecx1: u32, ebx7: u32, extended: u32, avx_os: bool) -> bool {
 
 #[cfg(target_arch = "x86_64")]
 fn cpu_supported() -> bool {
-    use std::arch::x86_64::{__cpuid, __cpuid_count};
-    // SAFETY: CPUID is available on x86-64.
-    unsafe {
-        if __cpuid(0).eax < 7 || __cpuid(0x8000_0000).eax < 0x8000_0001 { return false; }
-        v3_features(__cpuid(1).ecx, __cpuid_count(7, 0).ebx,
-            __cpuid(0x8000_0001).ecx, std::is_x86_feature_detected!("avx"))
-    }
+    *CPU_SUPPORTED.get_or_init(|| {
+        use std::arch::x86_64::{__cpuid, __cpuid_count};
+        // SAFETY: CPUID is available on x86-64.
+        unsafe {
+            if __cpuid(0).eax < 7 || __cpuid(0x8000_0001).eax < 0x8000_0001 { return false; }
+            v3_features(__cpuid(1).ecx, __cpuid_count(7, 0).ebx,
+                __cpuid(0x8000_0001).ecx, std::is_x86_feature_detected!("avx"))
+        }
+    })
 }
 #[cfg(not(target_arch = "x86_64"))]
 fn cpu_supported() -> bool { false }
