@@ -7,9 +7,6 @@ use std::sync::OnceLock;
 const PACKAGE: &str = "LarpingBeer-Classic.zip";
 const EXPECTED: Option<&str> = option_env!("LB_BUNDLED_CLASSIC_SHA256");
 
-// CPUID feature detection never changes during a process lifetime. Cache the
-// result so repeated requirements() checks (bundled_status, bundled_install)
-// do not re-detect on every call.
 static CPU_SUPPORTED: OnceLock<bool> = OnceLock::new();
 
 fn package_path() -> Answer<PathBuf> {
@@ -40,8 +37,6 @@ pub struct BundleStatus {
     pub graphics: String,
 }
 
-// x86-64-v3 includes the v2 features, AVX state support, and the v3
-// instruction extensions. AVX detection also checks OS register support.
 fn v3_features(ecx1: u32, ebx7: u32, extended: u32, avx_os: bool) -> bool {
     let leaf1 = (1 << 0) | (1 << 9) | (1 << 12) | (1 << 13) | (1 << 19)
         | (1 << 20) | (1 << 22) | (1 << 23) | (1 << 26) | (1 << 27)
@@ -52,10 +47,9 @@ fn v3_features(ecx1: u32, ebx7: u32, extended: u32, avx_os: bool) -> bool {
 }
 
 #[cfg(target_arch = "x86_64")]
-fn cpu_supported() -> bool {
+pub fn cpu_supported() -> bool {
     *CPU_SUPPORTED.get_or_init(|| {
         use std::arch::x86_64::{__cpuid, __cpuid_count};
-        // SAFETY: CPUID is available on x86-64.
         unsafe {
             if __cpuid(0).eax < 7 || __cpuid(0x8000_0001).eax < 0x8000_0001 { return false; }
             v3_features(__cpuid(1).ecx, __cpuid_count(7, 0).ebx,
@@ -64,10 +58,8 @@ fn cpu_supported() -> bool {
     })
 }
 #[cfg(not(target_arch = "x86_64"))]
-fn cpu_supported() -> bool { false }
+pub fn cpu_supported() -> bool { false }
 
-// Request directory creation rights on the nearest existing ancestor.
-// No files are written during this check.
 fn writable(path: &Path) -> bool {
     use std::os::windows::fs::OpenOptionsExt;
     let mut at = path;
@@ -125,7 +117,6 @@ pub async fn bundled_install() -> Answer<crate::native::Engines> {
         }
         check_requirements(&requirements(&home))?;
         let path = package_path()?;
-        // Keep the verified file open without write/delete sharing through extraction.
         use std::os::windows::fs::OpenOptionsExt;
         let _held = std::fs::OpenOptions::new().read(true).share_mode(1).open(&path)
             .map_err(|_| "bundle_unavailable")?;
