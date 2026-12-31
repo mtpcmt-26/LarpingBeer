@@ -365,18 +365,14 @@ pub(crate) fn ordinary_tree(root: &Path) -> bool {
         if depth > 64 || !fs::symlink_metadata(root).is_ok_and(|m| ordinary(&m) && m.is_dir()) {
             return false;
         }
-        let Ok(entries) = fs::read_dir(root) else {
-            return false;
-        };
+        let entries = match fs::read_dir(root) { Ok(e) => e, Err(_) => return false };
         for entry in entries {
-            let Ok(entry) = entry else { return false };
+            let entry = match entry { Ok(e) => e, Err(_) => return false };
             if *left == 0 {
                 return false;
             }
             *left -= 1;
-            let Ok(meta) = fs::symlink_metadata(entry.path()) else {
-                return false;
-            };
+            let meta = match fs::symlink_metadata(entry.path()) { Ok(m) => m, Err(_) => return false };
             if !ordinary(&meta) || (!meta.is_file() && !meta.is_dir()) {
                 return false;
             }
