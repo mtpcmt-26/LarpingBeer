@@ -23,8 +23,6 @@ fn is_candidate(dir: &Path) -> bool {
     dir.is_absolute() && dir.join(crate::home::GAME_EXE).is_file()
 }
 
-/// Accept the selected folder or one direct child. Ambiguous and oversized
-/// directories require a more specific selection.
 fn locate(selected: &Path) -> Result<PathBuf, String> {
     if !selected.is_absolute() {
         return Err("Select an absolute game folder.".into());
@@ -82,7 +80,6 @@ pub fn inspect(selected: &Path) -> Result<Inspection, String> {
     })
 }
 
-/// Read a small metadata file without allowing an unbounded allocation.
 fn small_file(path: &Path) -> Option<String> {
     let mut text = String::new();
     std::fs::File::open(path).ok()?.take(1_048_577).read_to_string(&mut text).ok()?;
@@ -104,9 +101,9 @@ fn steam_paths(text: &str) -> Vec<PathBuf> {
 /// Results are cached for the process lifetime: installed game locations do not
 /// change while the launcher is running, so repeated find_game() calls avoid
 /// re-reading the Steam VDF and Epic manifests.
-static CANDIDATES_CACHE: OnceLock<Vec<PathBuf>> = OnceLock::new();
+pub static CANDIDATES_CACHE: OnceLock<Vec<PathBuf>> = OnceLock::new();
 
-fn candidates() -> Vec<PathBuf> {
+pub fn candidates() -> Vec<PathBuf> {
     CANDIDATES_CACHE.get_or_init(|| {
         let mut roots = Vec::new();
         if let Some(pf) = std::env::var_os("ProgramFiles(x86)") {
