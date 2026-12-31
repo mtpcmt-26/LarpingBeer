@@ -334,7 +334,7 @@ def game_inspection(out):
     """Register the independently owned, read-only game inspection command."""
     path = "launcher/src-tauri/src/lib.rs"
     lib = out[path].decode()
-    lib = once(lib, "mod game_defaults;", "mod game_defaults;\nmod game_discovery;\nmod bundled;")
+    lib = once(lib, "mod game_defaults;", "mod game_defaults;\npub mod game_discovery;\npub mod bundled;")
     lib = once(lib, "#[tauri::command]\nasync fn set_game(", """#[tauri::command]
 async fn inspect_game(path: String) -> Answer<game_discovery::Inspection> {
     off(move || game_discovery::inspect(Path::new(&path))).await
@@ -747,7 +747,7 @@ def secure_lock(text):
 def archive_safety(out):
     """Use one preflight and bounded extractor for local engines and save ZIPs."""
     lib = "launcher/src-tauri/src/lib.rs"
-    out[lib] = once(out[lib].decode(), "mod checks;", "mod archive_guard;\nmod checks;").encode()
+    out[lib] = once(out[lib].decode(), "mod checks;", "pub mod archive_guard;\nmod checks;").encode()
     out["launcher/src-tauri/src/archive_guard.rs"] = (OVERLAY / "archive_guard.rs").read_bytes()
     update = "launcher/src-tauri/src/update.rs"
     source = out[update].decode()
@@ -1046,3 +1046,4 @@ def main():
 
 if __name__ == "__main__":
     main()
+
