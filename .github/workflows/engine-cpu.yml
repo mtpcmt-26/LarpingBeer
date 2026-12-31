@@ -41,6 +41,28 @@ jobs:
       - name: Measure LarpingBeer
         shell: pwsh
         run: ./tools/run-bench.ps1 -Label larpingbeer
+      - name: Install LarpingBeer overlay benchmark harnesses
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force ./vendor/suspect/engine/launcher/src-tauri/tests | Out-Null
+          Copy-Item -LiteralPath ./bench/lb_archive.rs -Destination ./vendor/suspect/engine/launcher/src-tauri/tests/lb_archive.rs
+          Copy-Item -LiteralPath ./bench/lb_discovery.rs -Destination ./vendor/suspect/engine/launcher/src-tauri/tests/lb_discovery.rs
+          Copy-Item -LiteralPath ./bench/lb_bundled.rs -Destination ./vendor/suspect/engine/launcher/src-tauri/tests/lb_bundled.rs
+      - name: Measure LarpingBeer overlay benchmarks
+        shell: pwsh
+        run: |
+          Push-Location ./vendor/suspect/engine
+          try {
+            $output = & cargo test --release --locked -p victory-suspect-launcher --test lb_archive -- --ignored --nocapture --test-threads=1 2>&1
+            $output | Out-Host
+            if ($LASTEXITCODE -ne 0) { throw 'lb_archive benchmark failed' }
+            $output = & cargo test --release --locked -p victory-suspect-launcher --test lb_discovery -- --ignored --nocapture --test-threads=1 2>&1
+            $output | Out-Host
+            if ($LASTEXITCODE -ne 0) { throw 'lb_discovery benchmark failed' }
+            $output = & cargo test --release --locked -p victory-suspect-launcher --test lb_bundled -- --ignored --nocapture --test-threads=1 2>&1
+            $output | Out-Host
+            if ($LASTEXITCODE -ne 0) { throw 'lb_bundled benchmark failed' }
+          } finally { Pop-Location }
       - name: Verify timestamp conversion against wide reference
         shell: pwsh
         run: |
