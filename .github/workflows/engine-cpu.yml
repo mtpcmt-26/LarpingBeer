@@ -44,14 +44,14 @@ jobs:
       - name: Install LarpingBeer overlay benchmark harnesses
         shell: pwsh
         run: |
-          New-Item -ItemType Directory -Force ./vendor/suspect/engine/launcher/src-tauri/tests | Out-Null
-          Copy-Item -LiteralPath ./bench/lb_archive.rs -Destination ./vendor/suspect/engine/launcher/src-tauri/tests/lb_archive.rs
-          Copy-Item -LiteralPath ./bench/lb_discovery.rs -Destination ./vendor/suspect/engine/launcher/src-tauri/tests/lb_discovery.rs
-          Copy-Item -LiteralPath ./bench/lb_bundled.rs -Destination ./vendor/suspect/engine/launcher/src-tauri/tests/lb_bundled.rs
+          New-Item -ItemType Directory -Force ./vendor/suspect/launcher/src-tauri/tests | Out-Null
+          Copy-Item -LiteralPath ./bench/lb_archive.rs -Destination ./vendor/suspect/launcher/src-tauri/tests/lb_archive.rs
+          Copy-Item -LiteralPath ./bench/lb_discovery.rs -Destination ./vendor/suspect/launcher/src-tauri/tests/lb_discovery.rs
+          Copy-Item -LiteralPath ./bench/lb_bundled.rs -Destination ./vendor/suspect/launcher/src-tauri/tests/lb_bundled.rs
       - name: Measure LarpingBeer overlay benchmarks
         shell: pwsh
         run: |
-          Push-Location ./vendor/suspect/engine
+          Push-Location ./vendor/suspect/launcher
           try {
             $output = & cargo test --release --locked -p victory-suspect-launcher --test lb_archive -- --ignored --nocapture --test-threads=1 2>&1
             $output | Out-Host
