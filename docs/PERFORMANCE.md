@@ -120,6 +120,29 @@ multiple QPC frequencies, exact threshold edges and maximum-duration
 conversion. Hosted benchmarks cover both per-present finalization and the
 disabled-recorder frame path; results are required before claiming a speedup.
 
+## Launcher-side CPU optimizations
+
+Two overlay functions were changed to avoid repeated work on every call:
+
+**bundled.rs — cached CPUID detection.** `cpu_supported()` runs `__cpuid`
+on every `requirements()` call. `bundled_status()` and `bundled_install()`
+both call `requirements()`, so CPUID detection ran twice per install flow.
+The result is now cached in a `OnceLock` since CPUID features never change
+during a process lifetime. The first call pays the CPUID cost; subsequent
+calls are a single atomic load.
+
+**game_discovery.rs — cached candidate discovery.** `candidates()` reads
+the Steam `libraryfolders.vdf` and Epic item manifests on every
+`find_game()` call. Installed game locations do not change during a
+launcher session, so the result is now cached in a `OnceLock`. Repeated
+`find_game()` invocations (status check, then install) skip the filesystem
+scan entirely after the first.
+
+These are source-level optimizations. The benchmark harness has been
+extended with `bench/lb_archive.rs`, `bench/lb_discovery.rs` and
+`bench/lb_bundled.rs` to measure them on the hosted runner; results are
+required before claiming a speedup.
+
 ## Candidate validation
 
 [Paired run 52379039117](https://github.com/mtpcmt-26/LarpingBeer/actions/runs/52379039117)
@@ -148,3 +171,4 @@ and 2,828,288 bytes respectively. This memory difference needs further
 controlled investigation. Sampling short-lived processes can miss peaks.
 Other workload variations in that run cannot be attributed to the timestamp
 change. The full reports include p95 values.
+
