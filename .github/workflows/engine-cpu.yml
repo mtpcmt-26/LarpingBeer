@@ -51,7 +51,7 @@ jobs:
       - name: Measure LarpingBeer overlay benchmarks
         shell: pwsh
         run: |
-          Push-Location ./vendor/suspect/launcher
+          Push-Location ./vendor/suspect/launcher/src-tauri
           try {
             $output = & cargo test --release --locked -p victory-suspect-launcher --test lb_archive -- --ignored --nocapture --test-threads=1 2>&1
             $output | Out-Host
