@@ -125,8 +125,8 @@ pub fn candidates() -> Vec<PathBuf> {
                 for entry in entries.flatten().take(2048) {
                     let path = entry.path();
                     if path.extension().and_then(|s| s.to_str()) != Some("item") { continue; }
-                    let Some(text) = small_file(&path) else { continue; }
-                    let Ok(json) = serde_json::from_str::<serde_json::Value>(&text) else { continue; }
+                    let text = match small_file(&path) { Some(t) => t, None => continue };
+                    let json = match serde_json::from_str::<serde_json::Value>(&text) { Ok(j) => j, Err(_) => continue };
                     if let Some(location) = json.get("InstallLocation").and_then(|v| v.as_str()) {
                         let path = PathBuf::from(location);
                         if path.is_absolute() { paths.push(path); }
