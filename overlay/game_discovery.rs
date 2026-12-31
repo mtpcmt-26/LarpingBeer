@@ -3,6 +3,7 @@
 use serde::Serialize;
 use std::path::{Path, PathBuf};
 use std::io::Read;
+use std::sync::OnceLock;
 
 const MAX_CHILDREN: usize = 256;
 
@@ -100,37 +101,44 @@ fn steam_paths(text: &str) -> Vec<PathBuf> {
 }
 
 /// Probe known launcher locations and Epic manifests. Never scans game contents.
+/// Results are cached for the process lifetime: installed game locations do not
+/// change while the launcher is running, so repeated find_game() calls avoid
+/// re-reading the Steam VDF and Epic manifests.
+static CANDIDATES_CACHE: OnceLock<Vec<PathBuf>> = OnceLock::new();
+
 fn candidates() -> Vec<PathBuf> {
-    let mut roots = Vec::new();
-    if let Some(pf) = std::env::var_os("ProgramFiles(x86)") {
-        let steam = PathBuf::from(pf).join("Steam");
-        roots.push(steam.clone());
-        if let Some(text) = small_file(&steam.join("steamapps/libraryfolders.vdf")) {
-            roots.extend(steam_paths(&text));
+    CANDIDATES_CACHE.get_or_init(|| {
+        let mut roots = Vec::new();
+        if let Some(pf) = std::env::var_os("ProgramFiles(x86)") {
+            let steam = PathBuf::from(pf).join("Steam");
+            roots.push(steam.clone());
+            if let Some(text) = small_file(&steam.join("steamapps/libraryfolders.vdf")) {
+                roots.extend(steam_paths(&text));
+            }
         }
-    }
-    let mut paths = Vec::new();
-    for root in roots {
-        for name in ["Grand Theft Auto VI", "GTA VI", "GTA 6"] {
-            paths.push(root.join("steamapps/common").join(name));
+        let mut paths = Vec::new();
+        for root in roots {
+            for name in ["Grand Theft Auto VI", "GTA VI", "GTA 6"] {
+                paths.push(root.join("steamapps/common").join(name));
+            }
         }
-    }
-    if let Some(data) = std::env::var_os("ProgramData") {
-        let manifests = PathBuf::from(data).join("Epic/EpicGamesLauncher/Data/Manifests");
-        if let Ok(entries) = std::fs::read_dir(manifests) {
-            for entry in entries.flatten().take(2048) {
-                let path = entry.path();
-                if path.extension().and_then(|s| s.to_str()) != Some("item") { continue; }
-                let Some(text) = small_file(&path) else { continue };
-                let Ok(json) = serde_json::from_str::<serde_json::Value>(&text) else { continue };
-                if let Some(location) = json.get("InstallLocation").and_then(|v| v.as_str()) {
-                    let path = PathBuf::from(location);
-                    if path.is_absolute() { paths.push(path); }
+        if let Some(data) = std::env::var_os("ProgramData") {
+            let manifests = PathBuf::from(data).join("Epic/EpicGamesLauncher/Data/Manifests");
+            if let Ok(entries) = std::fs::read_dir(manifests) {
+                for entry in entries.flatten().take(2048) {
+                    let path = entry.path();
+                    if path.extension().and_then(|s| s.to_str()) != Some("item") { continue; }
+                    let Some(text) = small_file(&path) else { continue; }
+                    let Ok(json) = serde_json::from_str::<serde_json::Value>(&text) else { continue; }
+                    if let Some(location) = json.get("InstallLocation").and_then(|v| v.as_str()) {
+                        let path = PathBuf::from(location);
+                        if path.is_absolute() { paths.push(path); }
+                    }
                 }
             }
         }
-    }
-    paths
+        paths
+    }).clone()
 }
 
 #[tauri::command]
