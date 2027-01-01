@@ -27,3 +27,5 @@ start. The bundled Suspect engine is extracted and verified on first launch.
    and lists detected games. Select a game and press Launch.
 
 This release is unsigned unless the signed release process is configured.
+
+Portable build: the WebView smoke run is exercised on pushes tagged `[smoke-windows]` and must pass before `publish-portable.yml` can create the v3.1.0 release.
