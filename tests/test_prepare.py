@@ -33,11 +33,11 @@ class PreparationTests(unittest.TestCase):
         self.assertNotIn("crystal.js", result)
 
     def test_ui_permission_guard_covers_overlay_scripts(self):
-        source = ('const SCRIPTS: [(&str, &str); 7] = ['
+        source = ('const SCRIPTS: [(&str, &str); 9] = ['
                   '("prepare.js", include_str!("../../ui/prepare.js"))];'
                   '    assert!(unknown.is_empty(), "no such command: {unknown:#?}");')
         result = prepare.extend_uiacl(source)
-        self.assertIn('; 16]', result)
+        self.assertIn('; 18]', result)
         self.assertIn('lb-scene.js', result)
         self.assertIn('rest.split(char::from(39))', result)
         self.assertIn('lb-model.js', result)
