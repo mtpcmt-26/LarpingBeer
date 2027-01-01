@@ -869,7 +869,7 @@ def system_tool_safety(out):
     """Resolve the Windows process utility through the system API."""
     path = "launcher/src-tauri/src/native.rs"
     source = original(path)
-    source = once(source, "fn end_tree(id: u32) {", """pub(crate) fn system_tool(name: &str) -> Option<PathBuf> {
+    source = once(source, "pub(crate) fn end_tree(id: u32) {", """pub(crate) fn system_tool(name: &str) -> Option<PathBuf> {
     if !matches!(name, "taskkill.exe" | "shutdown.exe" | "SystemPropertiesPerformance.exe") { return None; }
     use std::os::windows::ffi::OsStringExt;
     use windows::Win32::System::SystemInformation::GetSystemDirectoryW;
@@ -881,7 +881,7 @@ def system_tool_safety(out):
     dir.is_absolute().then(|| dir.join(name))
 }
 
-fn end_tree(id: u32) {""")
+pub(crate) fn end_tree(id: u32) {""")
     source = once(source, '    let _ = Command::new("taskkill")',
                   '    let Some(tool) = system_tool("taskkill.exe") else { return };\n    let _ = Command::new(tool)')
     source += """
