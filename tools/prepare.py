@@ -12,7 +12,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 UP = ROOT / "vendor" / "suspect"
-PIN = "eb76851d91bfe86e76d40ff6b5d48f49f12894e4"
+PIN = "4239c23e2f4e8da40cb08b35f09a81b52697def1"
 OVERLAY = ROOT / "overlay"
 
 
