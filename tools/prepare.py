@@ -238,7 +238,7 @@ fn main() {
 
 
 def extend_uiacl(text):
-    text = once(text, 'const SCRIPTS: [(&str, &str); 7]', 'const SCRIPTS: [(&str, &str); 16]')
+    text = once(text, 'const SCRIPTS: [(&str, &str); 9]', 'const SCRIPTS: [(&str, &str); 18]')
     names = ("lb-navigation.js", "lb-stage.js", "lb-api.js", "lb-state.js",
              "lb-details.js", "lb-views.js", "lb-app.js", "lb-scene.js", "lb-model.js")
     entries = "".join(f', ("{name}", include_str!("../../ui/{name}"))' for name in names)
@@ -284,8 +284,8 @@ def game_metadata(out):
     cargo = once(original(cargo_path), 'serde_json = "1"\n', 'serde_json = "1"\nquick-xml = "=0.42.0"\n')
     out[cargo_path] = cargo.encode()
     lock_path = "launcher/src-tauri/Cargo.lock"
-    lock = once(original(lock_path), 'name = "victory-suspect-launcher"\nversion = "3.0.1"\ndependencies = [\n',
-                'name = "victory-suspect-launcher"\nversion = "3.0.1"\ndependencies = [\n "quick-xml",\n')
+    lock = once(original(lock_path), 'name = "victory-suspect-launcher"\nversion = "3.1.0"\ndependencies = [\n',
+                'name = "victory-suspect-launcher"\nversion = "3.1.0"\ndependencies = [\n "quick-xml",\n')
     out[lock_path] = secure_lock(lock).encode()
     lib_path = "launcher/src-tauri/src/lib.rs"
     out[lib_path] = once(out[lib_path].decode(), "mod checks;", "mod checks;\nmod game_manifest;").encode()
