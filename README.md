@@ -15,16 +15,25 @@ This project is a fork of [Suspect](https://github.com/DKSus17/Suspect). Larping
 
 Windows x64, an x86-64-v3 CPU and supported graphics are required. Live gameplay and frame rates remain unverified â€” back up saves before changing mods or settings.
 
-## Install and run
+## How to install it
 
 1. Open [the latest release](https://github.com/mtpcmt-26/LarpingBeer/releases/latest).
 2. Download **LarpingBeer-Windows.zip**.
-3. Extract the entire archive into a folder you control.
-4. Open **LarpingBeer-Launcher.exe**. Keep the engine archive beside the launcher.
-5. Follow the setup screen: choose your game folder, confirm setup, and let LarpingBeer verify and install the engine.
-6. Select **Launch game** when setup is ready.
+3. Extract the entire archive into a folder you control. Do not extract the engine ZIP inside it â€” keep `LarpingBeer-Classic.zip` (or the engine archive) beside the launcher, not unpacked.
+4. You now have a folder containing `LarpingBeer-Launcher.exe`, the engine archive, `SHA256SUMS` and `START HERE.txt`.
+5. (Optional) Verify the download: compare the SHA-256 of `LarpingBeer-Windows.zip` against `LarpingBeer-Windows.zip.sha256` from the release page. Release checksums detect corruption.
+6. Unsigned builds do not authenticate the publisher. None of the programs is signed, so SmartScreen or your antivirus may warn about them. You can check the file first.
 
-Release checksums detect corruption. Unsigned builds do not authenticate the publisher.
+LarpingBeer needs Windows x64, an x86-64-v3 CPU and supported graphics.
+
+## How to run it
+
+1. Open **LarpingBeer-Launcher.exe**.
+2. On the first page, choose Settings â†’ Game folder and select the folder that contains your game executable.
+3. The launcher checks the folder and warns you if the game version is not the supported one. Review the folder check and confirm setup.
+4. LarpingBeer verifies the included engine archive and installs the engine into its own data directory. Each engine keeps its own files, caches, settings and saved games.
+5. Select **Launch game** when setup is ready. The launcher remembers the last engine you used.
+6. With Classic, review your profile in Graphics first: its first launch prepares shaders and can take 30 minutes or more. Later launches take seconds once preparation is done.
 
 ## Measured performance
 
