@@ -136,7 +136,7 @@ jobs:
         run: |
           & ./vendor/suspect/scripts/build-launcher.ps1
           if ($LASTEXITCODE) { throw 'Launcher build failed' }
-          Copy-Item ./vendor/suspect/dist/launcher/v3.0.1/Suspect-Launcher.exe ./release/LarpingBeer-Launcher.exe
+          Copy-Item ./vendor/suspect/dist/launcher/v3.1.0/Suspect-Launcher.exe ./release/LarpingBeer-Launcher.exe
       - name: Verify complete portable archive
         shell: pwsh
         run: |
