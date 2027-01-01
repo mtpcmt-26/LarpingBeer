@@ -1,6 +1,7 @@
 # LarpingBeer Changelog
 
 ## [v3.1.0] — Performance Release
+Released 2027-01-01.
 
 LarpingBeer is a fork of Suspect, rebuilt as a Windows Tauri/WebView2 game launcher
 with a focus on startup and discovery performance.
